@@ -30,7 +30,7 @@ from shapely.ops import unary_union
 from openalea.granap.organ_class import Organ
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.geometry_collection import GeometryProcessor
-from openalea.granap.input_data import OrganInputData
+from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
 from openalea.granap.cell_class import Cell
 from openalea.granap.generate_cell import CellGenerator
 from openalea.granap.tissue_class import TissueRecipe, fill_by_rings, fill_along
@@ -89,6 +89,7 @@ class LeafAnatomy(Organ):
             self.params = input_data
         else:
             self.params = self._default_params()
+        self.params = complete_params(self.params, "leaf", planttype_of(self.params, 1))
 
         self._parse_params()
         self._initialize_default_layers()
@@ -781,10 +782,9 @@ class LeafAnatomy(Organ):
             adaxial = [g for g in adaxial if _off_meso(g)]
             abaxial = [g for g in abaxial if _off_meso(g)]
 
-        default_n = int(sp.get("n_files", 10))
-        margin = float(sp.get("edge_margin", 0.12))
-        triplets = (self._pick_triplets(adaxial, centroid, int(sp.get("n_adaxial", default_n)), margin)
-                    + self._pick_triplets(abaxial, centroid, int(sp.get("n_abaxial", default_n)), margin))
+        margin = float(sp["edge_margin"])
+        triplets = (self._pick_triplets(adaxial, centroid, int(sp["n_adaxial"]), margin)
+                    + self._pick_triplets(abaxial, centroid, int(sp["n_abaxial"]), margin))
 
         geoms = self._stomata_geoms(triplets, sp, cell_diam)
         place_stomata(self.all_cells, geoms, sp, cell_diam)

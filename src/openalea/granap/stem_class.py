@@ -39,7 +39,7 @@ from openalea.granap.organ_class import Organ
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.cell_manager import CellManager
 from openalea.granap.geometry_collection import GeometryProcessor
-from openalea.granap.input_data import OrganInputData
+from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
 from openalea.granap.math_functions import GRADIENT_FUNCTIONS, rescale
 from openalea.granap.special_tissues import consider_as_cell
 
@@ -135,6 +135,7 @@ class StemAnatomy(Organ):
             self.params = input_data
         else:
             self.params = OrganInputData.for_monocot_stem().to_dict_list()
+        self.params = complete_params(self.params, "stem", planttype_of(self.params, 1))
 
         # Containers for vascular tissue building (populated by _create_vascular_tissue)
         self.vascular_cells: CellManager = CellManager()

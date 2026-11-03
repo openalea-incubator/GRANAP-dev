@@ -16,7 +16,7 @@ from openalea.granap.generate_cell import CellGenerator
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.geometry_collection import GeometryProcessor
 from openalea.granap.shapes import PolygonInterpolator
-from openalea.granap.input_data import OrganInputData
+from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
 from openalea.granap.special_tissues import place_resin_duct, place_stomata, seat_air_spaces
 from openalea.granap.tissue_class import TissueRecipe
 import matplotlib.pyplot as plt
@@ -64,6 +64,7 @@ class NeedleAnatomy(Organ):
             self.params = input_data
         else:
             self.params = OrganInputData.for_needle().to_dict_list()
+        self.params = complete_params(self.params, "needle", planttype_of(self.params, 3))
 
         self._initialize_params()
         self._initialize_default_layers()

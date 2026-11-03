@@ -842,6 +842,7 @@ class LeafPlantTypeParams(PlantTypeParams):
     edge_radius : float = Field(default=0.0, ge=0.0, title="Edge Radius", description="Morphological-opening radius (mm) that rounds the sharp convex features (the thin pointed margins / tips, a narrow keel point) so they don't render as spikes. 0 = no rounding; ~half an epidermis cell blunts the tips.")
     twist_amplitude : float = Field(default=0.0, ge=0.0, title="Twist Amplitude", description="Bend depth (mm) of the mid-line sine - a leaf that is not perfectly straight. 0 = straight.")
     twist_waves     : float = Field(default=1.0, ge=0.0, title="Twist Waves", description="Number of half-bends of the twist sine across the width.")
+    outline_smooth  : Optional[float] = Field(default=None, ge=0.0, title="Outline Smoothing", description="Along-surface Gaussian smoothing length (mm) of the outline. None = OUTLINE_SMOOTH_CELLS epidermis cell diameters.")
 
 
 LeafEpidermisParams = _layer_params("LeafEpidermisParams", "epidermis", "epidermal",
@@ -1892,3 +1893,75 @@ class OrganInputData(BaseModel):
                     f"[{p.get('name', '?')}] is a raw dict - no range validation applied."
                 )
         return warnings
+
+
+# ===========================================================================
+# Completing plain-dict input
+# ===========================================================================
+# A preset holds full models.  Input given as plain dicts (``from_xml``,
+# ``from_dict_list``, a list passed to an organ) may leave fields out; each
+# organ fills them here from the same models, so every input gets the same
+# defaults.  A block that is absent stays absent (that is how a tissue is left
+# out); only the missing fields of a present block are filled.
+
+# (organ, planttype) -> the presets whose blocks define that organ's models.
+_ORGAN_PRESETS: Dict[Tuple[str, int], Tuple[str, ...]] = {
+    ("root", 1): ("for_root",),
+    ("root", 2): ("for_dicot_root", "for_woody_dicot", "for_dicot_secondary"),
+    ("stem", 1): ("for_monocot_stem",),
+    ("stem", 2): ("for_dicot_stem", "for_dicot_stem_continuous"),
+    ("leaf", 1): ("for_monocot_leaf",),
+    ("leaf", 2): ("for_dicot_leaf",),
+    ("needle", 3): ("for_needle",),
+}
+
+_BLOCK_MODELS_CACHE: Dict[Tuple[str, int], Dict[str, type]] = {}
+
+
+def _unique_block_models() -> Dict[str, type]:
+    """Block name -> model, for the names that only one model in this module uses."""
+    by_name: Dict[str, List[type]] = {}
+    for obj in list(globals().values()):
+        if (isinstance(obj, type) and issubclass(obj, BaseParams) and obj is not BaseParams
+                and "name" in obj.model_fields):
+            by_name.setdefault(obj.model_fields["name"].default, []).append(obj)
+    return {name: classes[0] for name, classes in by_name.items() if len(set(classes)) == 1}
+
+
+def organ_block_models(organ: str, planttype: int) -> Dict[str, type]:
+    """Block name -> parameter model for one organ: the models of its presets,
+    then any model whose block name is unique in this module (optional tissues
+    no preset carries, e.g. ``base_shape``)."""
+    key = (organ, int(planttype))
+    if key not in _BLOCK_MODELS_CACHE:
+        models: Dict[str, type] = {}
+        for preset in _ORGAN_PRESETS.get(key, ()):
+            for p in getattr(OrganInputData, preset)().params:
+                if isinstance(p, BaseModel):
+                    models.setdefault(p.name, type(p))
+        for name, cls in _unique_block_models().items():
+            models.setdefault(name, cls)
+        _BLOCK_MODELS_CACHE[key] = models
+    return _BLOCK_MODELS_CACHE[key]
+
+
+def complete_params(params: List[Dict[str, Any]], organ: str, planttype: int) -> List[Dict[str, Any]]:
+    """Each block of ``params`` with its missing fields taken from the organ's model.
+
+    A block that already has every field (anything built from a preset) is
+    returned as is; a block with no known model is left untouched.
+    """
+    models = organ_block_models(organ, planttype)
+    out = []
+    for p in params:
+        cls = models.get(p.get("name"))
+        if cls is not None and any(k not in p for k in cls.model_fields):
+            p = {**cls().model_dump(), **p}
+        out.append(p)
+    return out
+
+
+def planttype_of(params: List[Dict[str, Any]], default: int) -> int:
+    """The ``value`` of the planttype block, or ``default``."""
+    pt = next((p for p in params if p.get("name") == "planttype"), {})
+    return int(pt.get("value", default))

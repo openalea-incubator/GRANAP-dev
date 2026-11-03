@@ -8,13 +8,12 @@ params_pinaster = [
             {"name": "transfusion_tissue", "tracheids_diameter": 0.05, "parenchyma_diameter": 0.03, "transfusion_tracheids_ratio": 0.5, "n_layers":2},
             {"name": "endodermis", "cell_diameter": 0.02, "cell_width": 0.05, "n_layers": 1, "order": 3, "shift": 5},
             {"name": "mesophyll", "cell_diameter": 0.08, "cell_width": 0.045, "n_layers": 4, "order": 4, "shift":10},
-            {"name": "hypodermis", "cell_diameter": 0.0225, "n_layers": 2, "order": 5},
-            {"name": "epidermis", "cell_diameter": 0.02, "n_layers": 1, "order": 6},
+            {"name": "hypodermis", "cell_diameter": 0.0225, "n_layers": 2, "order": 5, "shift": 0.0},
+            {"name": "epidermis", "cell_diameter": 0.02, "n_layers": 1, "order": 6, "shift": 0.0},
             {"name": "xylem", "n_files": 10, "cell_diameter": 0.007, "n_clusters": 4, "n_per_cluster": 3}, # Number of files
             {"name": "phloem", "n_files": 8, "cell_diameter": 0.003}, 
             {"name": "cambium", "cell_diameter": 0.002}, 
             {"name": "resin_duct", "diameter": 0.1, "n_files": 3, "cell_diameter": 0.02},
-            {"name": "inter_cellular_spaces", "mesophyll": 0.01},
             {"name": "stomata", "n_files": 6, "width": 0.025, "depth": 0.06, "sub_chamber": 0.04},
             {"name": "Strasburger cells", "layer_diameter": 0.002, "cell_diameter": 0.05}
         ]

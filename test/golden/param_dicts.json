@@ -1408,7 +1408,8 @@
    "fold_width": 0.0,
    "edge_radius": 0.0,
    "twist_amplitude": 0.0,
-   "twist_waves": 1.0
+   "twist_waves": 1.0,
+   "outline_smooth": null
   },
   {
    "name": "epidermis",
@@ -1524,7 +1525,8 @@
    "fold_width": 0.0,
    "edge_radius": 0.0,
    "twist_amplitude": 0.0,
-   "twist_waves": 1.0
+   "twist_waves": 1.0,
+   "outline_smooth": null
   },
   {
    "name": "epidermis",

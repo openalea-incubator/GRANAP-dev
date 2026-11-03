@@ -28,7 +28,7 @@ from openalea.granap.tissue_class import (
     place_packed_group, fill_by_packing, fill_along, fill_by_rings,
     TissueRecipe, Tissue,
 )
-from openalea.granap.input_data import OrganInputData
+from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
 from openalea.granap.math_functions import GRADIENT_FUNCTIONS, rescale
 
 
@@ -98,6 +98,7 @@ class RootAnatomy(Organ):
             self.params = input_data
         else:
             self.params = OrganInputData.for_root().to_dict_list()
+        self.params = complete_params(self.params, "root", planttype_of(self.params, 1))
 
         # Initialise secondary-growth dicts so they always exist
         self.secondary_xylem_params: dict = {}
