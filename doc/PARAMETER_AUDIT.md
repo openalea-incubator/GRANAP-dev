@@ -131,12 +131,37 @@ Examples of drift (code fallback vs model default):
 - `xylem_thickness`: `0.0` vs `0.13` (`stem_dicot_continuous_class.py:81`);
 - `arc_degrees`: `70.0` vs `0.0` (`vascular_bundle.py:1197`).
 
-A fallback is only used when the key is missing: XML or plain dict input, or a
-block from an older file. With the presets the model value wins, so the golden
-test cannot see this. But it means the default depends on how the organ was
-built, and nobody can tell which value is the real default. Some fallbacks are
-deliberate "off" values (`n_bundles=0`, `n_medullar=0`); those must be kept,
-but stated once.
+A fallback is only used when the key is missing. The static count above
+compares a code default with *any* model holding that key, so it overstates
+the drift (the 30 "no model" keys are internal dicts: graph attributes, plot
+options, the merged `vascular_params`, not parameters).
+
+**Measured** (the 193 tests run with the preset dicts traced, every
+`.get(key, default)` recorded with its block and whether the key was present):
+
+- 517 call sites are reached; at **72 of them a fallback is actually used**.
+- **58 of the 72 are the leaf bundle.** The leaf passes its
+  `LeafVascularBundleParams`, `LeafBundleXylemParams` and
+  `LeafBundlePhloemParams` blocks to the shared `build_bundle`
+  (`vascular_bundle.py`), which reads about 30 stem-bundle keys those models
+  do not declare: `parenchyma_diameter`/`_width` (0.012), `sheath_thickness`
+  (0.012), `sclerenchyma_cell_diameter` (0.008), `prop_sieve` (0.45), the
+  `xylem_fraction`/`phloem_fraction`/`cambium_fraction` split, the caps counts,
+  `metaxylem_*`, `lacuna_width`/`_height`, `phloem_relative_distance`,
+  `xylem_file_jitter`, and the xylem `gradient_*` group. The model docstring
+  says so ("bundle-internal fields not listed here fall back to the
+  build_bundle defaults").
+- So the "drifted" code values are not mistakes: **they are the leaf's real
+  bundle defaults, declared nowhere but in `vascular_bundle.py`**. Changing them
+  to the stem model values would change every leaf.
+- The other 14: `LeafPlantTypeParams.outline_smooth` and
+  `LeafStomataParams.n_files` / `edge_margin` (read, not declared); the needle
+  epidermis / hypodermis `cell_width` (falls back to `cell_diameter` on purpose,
+  their model has no width); a few tests that pass raw dicts without some keys
+  (`base_shape`, `shift`, `axial_height`, `inter_cellular_spaces.tissue`,
+  `transfusion_type`).
+- The remaining 445 sites never use their fallback with any preset or test;
+  their literals only act for XML / raw dict input.
 
 ### F3. The "primary" tier is not a curated list
 
@@ -216,8 +241,8 @@ written in the commit.
 
 ### A. One source of defaults (F2)
 
-1. For each of the 112 drifts, decide which value is right (usually the model)
-   and fix the other.
+1. Declare the leaf bundle's hidden defaults (F2, measured) in one place, with
+   their current values, so no leaf changes.
 2. Make every organ fill its blocks from the models before building: presets
    already do; extend the `from_xml` default merge to every organ
    (`_DEFAULTS_BY_NAME` per organ, F6).
