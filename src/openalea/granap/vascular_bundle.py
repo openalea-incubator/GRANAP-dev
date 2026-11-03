@@ -29,7 +29,7 @@ for the removal mask, so a lacuna inside it is already cleared of ground seeds.
 
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from shapely.affinity import translate as _shapely_translate
@@ -43,6 +43,116 @@ from openalea.granap.geometry_collection import GeometryProcessor
 from shapely.ops import unary_union
 
 from openalea.granap.tissue_class import fill_by_packing, fill_by_rings, fill_along
+
+
+# ---------------------------------------------------------------------------
+# Spec defaults
+# ---------------------------------------------------------------------------
+# The single place where this module's defaults live: the value used for a key
+# a spec does not carry.  Every public entry fills its specs with
+# ``_with_defaults`` and the code then reads ``spec["key"]``.
+#
+# A stem bundle spec (``VascularBundleParams``) carries every key, so for a stem
+# these values are never used.  A leaf vein spec (``LeafVascularBundleParams``,
+# ``LeafBundleXylemParams``, ``LeafBundlePhloemParams``) declares only what a
+# leaf commonly tunes, so for a leaf **these are the defaults** of the bundle
+# internals (parenchyma, sheath, caps, metaxylem, phloem split, ...).
+# Defaults that depend on another value (``phloem_width`` -> the phloem
+# ``cluster_width``, ``sclerenchyma_cell_width`` -> its diameter, ...) stay
+# written where they are read.
+
+BUNDLE_SPEC_DEFAULTS: Dict[str, Any] = {
+    "arc_cambium_thickness": 0.015,
+    "arc_degrees": 70.0,
+    "arc_phloem_thickness": 0.035,
+    "arc_radius": 0.25,
+    "arc_ray_cell_length": 0.012,
+    "arc_ray_cell_width": 0.005,
+    "arc_ray_width": 0.0,
+    "arc_sclerenchyma_cell_diameter": 0.01,
+    "arc_sclerenchyma_cell_width": 0.01,
+    "arc_sclerenchyma_thickness": 0.0,
+    "arc_xylem_large_side": 'cambium',
+    "arc_xylem_thickness": 0.05,
+    "bundle_type": 'collateral',
+    "cambium_fraction": 0.08,
+    "companion_cell_diameter": 0.004,
+    "companion_cell_width": 0.004,
+    "concentric_type": 'amphivasal',
+    "core_height": 0.05,
+    "core_width": 0.05,
+    "egg_waist": 0.6,
+    "focus_exponent": 4.0,
+    "has_cambium": True,
+    "inner_cambium": True,
+    "inner_phloem_fraction": 0.0,
+    "lacuna": False,
+    "lacuna_height": 0.02,
+    "lacuna_width": 0.03,
+    "metaxylem_diameter": 0.04,
+    "metaxylem_diameter_sd": 0.003,
+    "metaxylem_gap": 0.04,
+    "n_caps_layers_inward": 0,
+    "n_caps_layers_outward": 0,
+    "n_metaxylem": 2,
+    "n_protoxylem": 1,
+    "n_xylem_files": 3,
+    "outer_sheath": True,
+    "parenchyma_diameter": 0.012,
+    "parenchyma_width": 0.012,
+    "phloem_fraction": 0.35,
+    "phloem_outward": True,
+    "phloem_relative_distance": 0.5,
+    "prop_sieve": 0.45,
+    "prop_vessel": 0.55,
+    "protoxylem_diameter": 0.012,
+    "protoxylem_diameter_min": 0.006,
+    "protoxylem_diameter_sd": 0.0015,
+    "protoxylem_height": 0.03,
+    "protoxylem_relative_distance": 0.6,
+    "protoxylem_width": 0.03,
+    "sclerenchyma_cell_diameter": 0.008,
+    "shape": 'ellipse',
+    "sheath": 'none',
+    "sheath_thickness": 0.012,
+    "sieve_diameter_min": 0.006,
+    "xylem_file_jitter": 0.3,
+    "xylem_fraction": 0.5,
+    "xylem_layout": 'packed',
+}
+
+BUNDLE_XYLEM_DEFAULTS: Dict[str, Any] = {
+    "direction": 'center',
+    "gradient_asymmetry": 1.0,
+    "gradient_function": 'five_pl',
+    "gradient_inflection": 0.5,
+    "gradient_steepness": 3.0,
+    "vessel_diameter": 0.045,
+    "vessel_diameter_min": 0.012,
+    "vessel_diameter_sd": 0.003,
+}
+
+BUNDLE_PHLOEM_DEFAULTS: Dict[str, Any] = {
+    "cluster_height": 0.04,
+    "cluster_width": 0.05,
+    "sieve_diameter": 0.012,
+    "sieve_diameter_sd": 0.001,
+}
+
+BUNDLE_CAMBIUM_DEFAULTS: Dict[str, Any] = {
+    "cell_diameter": 0.01,
+}
+
+
+def _with_defaults(spec: Optional[dict], defaults: Dict[str, Any]) -> dict:
+    """A copy of ``spec`` holding every key of ``defaults`` (the spec's own values win)."""
+    return {**defaults, **(spec or {})}
+
+
+def _bundle_specs(bp, xylem, phloem, cambium):
+    """The four spec dicts of a bundle, filled with this module's defaults."""
+    return (_with_defaults(bp, BUNDLE_SPEC_DEFAULTS), _with_defaults(xylem, BUNDLE_XYLEM_DEFAULTS),
+            _with_defaults(phloem, BUNDLE_PHLOEM_DEFAULTS), _with_defaults(cambium, BUNDLE_CAMBIUM_DEFAULTS))
 
 
 @dataclass
@@ -152,7 +262,8 @@ def outer_sheath_mask_pad(bp: dict, ground_cell_size: Optional[float]) -> float:
     when the outer sheath is off.  ``ground_cell_size`` may be a scalar (a callable
     is treated as off here - placement passes the local scalar explicitly).
     """
-    if not bp.get("outer_sheath", True):
+    bp = _with_defaults(bp, BUNDLE_SPEC_DEFAULTS)
+    if not bp["outer_sheath"]:
         return 0.0
     if not ground_cell_size or callable(ground_cell_size) or float(ground_cell_size) <= 0:
         return 0.0
@@ -215,8 +326,8 @@ def _grow_bundle_sheath(cells: CellManager, foot: Polygon, bp: dict,
     if tissue is None:
         return foot
     name_fn = _tissue_name_fn(ground_tissue_name)
-    parench = float(bp.get("parenchyma_diameter", 0.012))    # bundle interior cell
-    fibre = float(bp.get("sclerenchyma_cell_diameter", 0.008))
+    parench = float(bp["parenchyma_diameter"])    # bundle interior cell
+    fibre = float(bp["sclerenchyma_cell_diameter"])
     # A cap sticks out past the envelope, so a boundary point outside ``env`` sits on
     # fibres; size the sheath from the fibre there, else from the parenchyma.
     in_env = prep(env).contains if env is not None else (lambda p: True)
@@ -299,25 +410,26 @@ def bundle_layout(bp: dict):
     Returns ``("banded", [(role, fraction), ...])`` inner->outer, or
     ``("concentric", (core_role, ring_role))``.
     """
-    bt = bp.get("bundle_type", "collateral")
+    bp = _with_defaults(bp, BUNDLE_SPEC_DEFAULTS)
+    bt = bp["bundle_type"]
 
     if bt == "concentric":
-        if bp.get("concentric_type", "amphivasal") == "amphivasal":
+        if bp["concentric_type"] == "amphivasal":
             return "concentric", ("phloem", "xylem")      # xylem rings a phloem core
         return "concentric", ("xylem", "phloem")          # phloem rings a xylem core
 
-    xf = bp.get("xylem_fraction", 0.5)
-    pf = bp.get("phloem_fraction", 0.35)
-    cf = bp.get("cambium_fraction", 0.08)
-    ipf = bp.get("inner_phloem_fraction", 0.0)
+    xf = bp["xylem_fraction"]
+    pf = bp["phloem_fraction"]
+    cf = bp["cambium_fraction"]
+    ipf = bp["inner_phloem_fraction"]
 
-    has_cambium = bp.get("has_cambium", True)
+    has_cambium = bp["has_cambium"]
     bands: List[Tuple[str, float]] = []
     if bt == "bicollateral" and ipf > 0.0:
         bands.append(("phloem", ipf))                     # inner phloem
         # Bicollateral bundles carry a cambium strip on the inner phloem side too
         # by default (both faces of the xylem), unless inner_cambium is disabled.
-        if has_cambium and bp.get("inner_cambium", True):
+        if has_cambium and bp["inner_cambium"]:
             bands.append(("cambium", cf))
     bands.append(("xylem", xf))                           # xylem (inner of outer phloem)
     if has_cambium:
@@ -325,7 +437,7 @@ def bundle_layout(bp: dict):
     bands.append(("phloem", pf))                          # outer phloem
 
     # Local +y is radial-outward; inner->outer = bottom->top. Flip for phloem_inward.
-    if not bp.get("phloem_outward", True):
+    if not bp["phloem_outward"]:
         bands = list(reversed(bands))
     return "banded", bands
 
@@ -476,22 +588,22 @@ def _fill_parenchyma(cells, zone, occupied, tag, cx, cy, p_diam, p_width):
 
 def _fill_xylem_packed(cells, rng, zone, cx, cy, xylem, bp, result) -> None:
     """Dicot / concentric xylem: size-graded vessels + xylem parenchyma around them."""
-    p_diam = bp.get("parenchyma_diameter", 0.012)
-    p_w = bp.get("parenchyma_width", 0.012)
+    p_diam = bp["parenchyma_diameter"]
+    p_w = bp["parenchyma_width"]
     voronoi_grow = 0.25 * (p_diam + p_w)
     vessels, _ = _pack_place(
         cells, rng, zone, "xylem", cx, cy,
         voronoi_grow=voronoi_grow, r_floor=p_diam * 0.4, n_border=25,
-        proportion=bp.get("prop_vessel", 0.55),
-        direction=xylem.get("direction", "center"),
-        diameter_max=xylem.get("vessel_diameter", 0.06),
-        diameter_min=xylem.get("vessel_diameter_min", 0.02),
-        diameter_sd=xylem.get("vessel_diameter_sd", 0.003),
+        proportion=bp["prop_vessel"],
+        direction=xylem["direction"],
+        diameter_max=xylem["vessel_diameter"],
+        diameter_min=xylem["vessel_diameter_min"],
+        diameter_sd=xylem["vessel_diameter_sd"],
         distribution=xylem.get("vessel_diameter_distribution"),
-        gradient_function=xylem.get("gradient_function", "five_pl"),
-        gradient_inflection=xylem.get("gradient_inflection", 0.5),
-        gradient_steepness=xylem.get("gradient_steepness", 3.0),
-        gradient_asymmetry=xylem.get("gradient_asymmetry", 1.0),
+        gradient_function=xylem["gradient_function"],
+        gradient_inflection=xylem["gradient_inflection"],
+        gradient_steepness=xylem["gradient_steepness"],
+        gradient_asymmetry=xylem["gradient_asymmetry"],
     )
     result.vessel_polygons.extend(vessels)
     _fill_parenchyma(cells, zone, unary_union(vessels) if vessels else None,
@@ -553,12 +665,12 @@ def _fill_xylem_files(cells, rng, zone, cx, cy, theta, xylem, bp, result) -> Non
     zone = _largest(zone)
     if zone is None:
         return
-    p_diam = bp.get("parenchyma_diameter", 0.012)
-    p_w = bp.get("parenchyma_width", 0.012)
+    p_diam = bp["parenchyma_diameter"]
+    p_w = bp["parenchyma_width"]
     voronoi_grow = 0.25 * (p_diam + p_w)
 
-    n_files = max(int(bp.get("n_xylem_files", 3)), 1)
-    jitter = float(bp.get("xylem_file_jitter", 0.3))
+    n_files = max(int(bp["n_xylem_files"]), 1)
+    jitter = float(bp["xylem_file_jitter"])
     strips = _xylem_file_strips(zone, theta, n_files, 0.6 * p_w, rng, jitter)
     strip_union = unary_union(strips) if strips else None
     compartments = zone.difference(strip_union) if strip_union is not None else zone
@@ -582,18 +694,18 @@ def _fill_xylem_files(cells, rng, zone, cx, cy, theta, xylem, bp, result) -> Non
         vs, _ = _pack_place(
             cells, rng, piece, "xylem", cx, cy,
             voronoi_grow=voronoi_grow, r_floor=p_diam * 0.4, n_border=25,
-            proportion=bp.get("prop_vessel", 0.55),
+            proportion=bp["prop_vessel"],
             direction="edge",                       # endarch: large toward the cambium
             gradient_center=gcenter,                # grade along the radial (pith->cambium) axis
             gradient_radial_range=radial_range,     # ...over the xylem band, so the gradient bites
-            diameter_max=xylem.get("vessel_diameter", 0.045),
-            diameter_min=xylem.get("vessel_diameter_min", 0.012),
-            diameter_sd=xylem.get("vessel_diameter_sd", 0.003),
+            diameter_max=xylem["vessel_diameter"],
+            diameter_min=xylem["vessel_diameter_min"],
+            diameter_sd=xylem["vessel_diameter_sd"],
             distribution=xylem.get("vessel_diameter_distribution"),
-            gradient_function=xylem.get("gradient_function", "five_pl"),
-            gradient_inflection=xylem.get("gradient_inflection", 0.5),
-            gradient_steepness=xylem.get("gradient_steepness", 3.0),
-            gradient_asymmetry=xylem.get("gradient_asymmetry", 1.0),
+            gradient_function=xylem["gradient_function"],
+            gradient_inflection=xylem["gradient_inflection"],
+            gradient_steepness=xylem["gradient_steepness"],
+            gradient_asymmetry=xylem["gradient_asymmetry"],
         )
         vessels.extend(vs)
     result.vessel_polygons.extend(vessels)
@@ -629,11 +741,11 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
     tang = np.array([-np.sin(theta), np.cos(theta)])
     h = _radial_half(zone, gx, gy, outer)                  # radial half-height of the bundle
     # phloem_inward flips which pole faces the surface (keeps the banded convention).
-    if not bp.get("phloem_outward", True):
+    if not bp["phloem_outward"]:
         outer = -outer
 
-    p_diam = bp.get("parenchyma_diameter", 0.012)
-    p_w = bp.get("parenchyma_width", 0.012)
+    p_diam = bp["parenchyma_diameter"]
+    p_w = bp["parenchyma_width"]
     vgrow = 0.25 * (p_diam + p_w)                          # Voronoi over-grow to pre-shrink for
     margin = 1.2 * p_diam
 
@@ -647,11 +759,11 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
     placed_polys, occupied = [], []
 
     # 1) Metaxylem - single vessel(s) at the radial middle, spread tangentially.
-    dm = float(bp.get("metaxylem_diameter", 0.04))
-    dm_sd = float(bp.get("metaxylem_diameter_sd", 0.003))
+    dm = float(bp["metaxylem_diameter"])
+    dm_sd = float(bp["metaxylem_diameter_sd"])
     dm_min = float(bp.get("metaxylem_diameter_min", dm * 0.5))
-    n_meta = int(bp.get("n_metaxylem", 2))
-    m_gap = float(bp.get("metaxylem_gap", 0.04))
+    n_meta = int(bp["n_metaxylem"])
+    m_gap = float(bp["metaxylem_gap"])
     for k in range(n_meta):
         d = draw(rng, dm, dm_sd, dm_min, None, bp.get("metaxylem_diameter_distribution"))
         poly = _largest(Point(*at(0.0, (k - (n_meta - 1) / 2.0) * (dm + m_gap)))
@@ -665,13 +777,13 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
             occupied.append(placed)
 
     # 2) Protoxylem bundle(s) (+ optional inner lacuna) in the inner half.
-    px_w = float(bp.get("protoxylem_width", 0.03))
-    px_h = float(bp.get("protoxylem_height", 0.03))
-    px_rel = float(bp.get("protoxylem_relative_distance", 0.6))
-    n_proto = int(bp.get("n_protoxylem", 1))
-    add_lacuna = bool(bp.get("lacuna", False))
-    lac_w = float(bp.get("lacuna_width", 0.03))
-    lac_h = float(bp.get("lacuna_height", 0.02)) if add_lacuna else 0.0
+    px_w = float(bp["protoxylem_width"])
+    px_h = float(bp["protoxylem_height"])
+    px_rel = float(bp["protoxylem_relative_distance"])
+    n_proto = int(bp["n_protoxylem"])
+    add_lacuna = bool(bp["lacuna"])
+    lac_w = float(bp["lacuna_width"])
+    lac_h = float(bp["lacuna_height"]) if add_lacuna else 0.0
 
     # Keep the protoxylem region (and its inner lacuna) within the inner half
     # [-h + margin, 0]: pull the centre in until region + lacuna fit.
@@ -690,10 +802,10 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
             vessels, _ = _pack_place(
                 cells, rng, region, "xylem", cx, cy,
                 voronoi_grow=vgrow, r_floor=p_diam * 0.4, n_border=18,
-                proportion=bp.get("prop_vessel", 0.55), direction=None,
-                diameter_max=float(bp.get("protoxylem_diameter", 0.012)),
-                diameter_min=float(bp.get("protoxylem_diameter_min", 0.006)),
-                diameter_sd=float(bp.get("protoxylem_diameter_sd", 0.0015)),
+                proportion=bp["prop_vessel"], direction=None,
+                diameter_max=float(bp["protoxylem_diameter"]),
+                diameter_min=float(bp["protoxylem_diameter_min"]),
+                diameter_sd=float(bp["protoxylem_diameter_sd"]),
                 distribution=bp.get("protoxylem_diameter_distribution"),
                 gradient_function="normal",
             )
@@ -718,9 +830,9 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
                 occupied.append(placed_lac)
 
     # 3) Phloem cluster in the outer half, at phloem_relative_distance.
-    ph_w = float(bp.get("phloem_width", phloem.get("cluster_width", 0.05)))
-    ph_h = float(bp.get("phloem_height", phloem.get("cluster_height", 0.04)))
-    ph_rel = float(bp.get("phloem_relative_distance", 0.5))
+    ph_w = float(bp.get("phloem_width", phloem["cluster_width"]))
+    ph_h = float(bp.get("phloem_height", phloem["cluster_height"]))
+    ph_rel = float(bp["phloem_relative_distance"])
     outer_span = max(h - margin, ph_h / 2.0)
     # ``phloem_relative_distance`` (0..1) slides the cluster through the outer half,
     # from just outside the bundle centre (0) to the envelope edge (1).
@@ -757,14 +869,16 @@ def _place_phloem_cells(cells, rng, sieve_zone, cx, cy, phloem, bp):
     parenchyma around them.  This is the phloem *cluster* - sieve elements +
     companion cells; the parenchyma is a separate fill.
     """
-    p_diam = bp.get("parenchyma_diameter", 0.012)
-    p_w = bp.get("parenchyma_width", 0.012)
+    phloem = _with_defaults(phloem, BUNDLE_PHLOEM_DEFAULTS)
+    bp = _with_defaults(bp, BUNDLE_SPEC_DEFAULTS)
+    p_diam = bp["parenchyma_diameter"]
+    p_w = bp["parenchyma_width"]
     voronoi_grow = 0.25 * (p_diam + p_w)
-    sieve_d = phloem.get("sieve_diameter", 0.012)
-    sieve_min = bp.get("sieve_diameter_min", 0.006)
-    comp_d = bp.get("companion_cell_diameter", 0.004)
-    comp_w = bp.get("companion_cell_width", 0.004)
-    prop_sieve = bp.get("prop_sieve", 0.45)
+    sieve_d = phloem["sieve_diameter"]
+    sieve_min = bp["sieve_diameter_min"]
+    comp_d = bp["companion_cell_diameter"]
+    comp_w = bp["companion_cell_width"]
+    prop_sieve = bp["prop_sieve"]
     # Fraction to pack with sieves so sieve+companion together ~= prop_sieve.
     proportion = prop_sieve * sieve_d ** 2 / (sieve_d ** 2 + comp_d * comp_w)
     sieves, centers = _pack_place(
@@ -772,7 +886,7 @@ def _place_phloem_cells(cells, rng, sieve_zone, cx, cy, phloem, bp):
         voronoi_grow=voronoi_grow, r_floor=min(sieve_d / 2, p_diam * 0.4), n_border=16,
         proportion=proportion, direction=None,
         diameter_max=sieve_d, diameter_min=sieve_min,
-        diameter_sd=phloem.get("sieve_diameter_sd", 0.001), gradient_function="normal",
+        diameter_sd=phloem["sieve_diameter_sd"], gradient_function="normal",
         distribution=phloem.get("sieve_diameter_distribution"),
     )
     comps = _place_companions(cells, rng, sieve_zone, centers, comp_d, comp_w, voronoi_grow, cx, cy)
@@ -782,9 +896,9 @@ def _place_phloem_cells(cells, rng, sieve_zone, cx, cy, phloem, bp):
 def _phloem_ellipse(zone, cx0, cy0, axis, theta, bp, phloem, s_lo, s_hi):
     """Phloem sieve-cluster ellipse, placed along ``axis`` between radial offsets
     ``s_lo`` (relative distance 0) and ``s_hi`` (relative distance 1)."""
-    w = float(bp.get("phloem_width", phloem.get("cluster_width", 0.05)))
-    h = float(bp.get("phloem_height", phloem.get("cluster_height", 0.04)))
-    rel = float(bp.get("phloem_relative_distance", 0.5))
+    w = float(bp.get("phloem_width", phloem["cluster_width"]))
+    h = float(bp.get("phloem_height", phloem["cluster_height"]))
+    rel = float(bp["phloem_relative_distance"])
     s = s_lo + rel * (s_hi - s_lo)
     ec = np.array([cx0, cy0]) + np.asarray(axis) * s
     ell = GeometryProcessor.oriented_ellipse(ec[0], ec[1], w, h, np.degrees(theta))
@@ -801,14 +915,14 @@ def _fill_phloem(cells, rng, zone, cx, cy, theta, phloem, bp, result, cluster=Tr
     region is parenchyma.  Concentric bundle (``cluster=False``): the whole zone
     (the phloem core or ring) is the sieve region.
     """
-    p_diam = bp.get("parenchyma_diameter", 0.012)
-    p_w = bp.get("parenchyma_width", 0.012)
+    p_diam = bp["parenchyma_diameter"]
+    p_w = bp["parenchyma_width"]
 
     sieve_zone = zone
     if cluster:
         gx, gy = zone.centroid.x, zone.centroid.y
         outer = np.array([np.cos(theta), np.sin(theta)])
-        h = float(bp.get("phloem_height", phloem.get("cluster_height", 0.04)))
+        h = float(bp.get("phloem_height", phloem["cluster_height"]))
         hh = _radial_half(zone, gx, gy, outer)
         lim = max(hh - h / 2.0, 0.0)
         sieve_zone = _phloem_ellipse(zone, gx, gy, outer, theta, bp, phloem, -lim, lim) or zone
@@ -819,7 +933,7 @@ def _fill_phloem(cells, rng, zone, cx, cy, theta, phloem, bp, result, cluster=Tr
 
 def _fill_cambium(cells, rng, zone, cx, cy, cambium) -> None:
     """Thin band of small cambium cells (packed to fill the strip)."""
-    d = cambium.get("cell_diameter", 0.01)
+    d = cambium["cell_diameter"]
     fill_by_packing(cells, zone, "cambium", rng=rng, n_border=14, angle_center=(cx, cy),
                     proportion=1.0, direction=None, diameter_max=d, diameter_min=d,
                     diameter_sd=0.0, gradient_function="normal")
@@ -837,10 +951,10 @@ def _sheath_zones(working, bp):
     envelope and a list of ``(tag, region, cell_diameter, cell_width)`` sheath
     zones.
     """
-    t = bp.get("sheath_thickness", 0.012)
-    sheath = bp.get("sheath", "none")
-    p_diam, p_w = bp.get("parenchyma_diameter", 0.012), bp.get("parenchyma_width", 0.012)
-    scl = bp.get("sclerenchyma_cell_diameter", 0.008)
+    t = bp["sheath_thickness"]
+    sheath = bp["sheath"]
+    p_diam, p_w = bp["parenchyma_diameter"], bp["parenchyma_width"]
+    scl = bp["sclerenchyma_cell_diameter"]
     scl_w = bp.get("sclerenchyma_cell_width", scl)
     zones = []
 
@@ -924,11 +1038,11 @@ def _outward_caps(env_local: Polygon, bp: dict):
     envelope for the bundle-sheath wrap / removal mask.  ``region`` is ``None`` when
     there are no caps.
     """
-    scl = bp.get("sclerenchyma_cell_diameter", 0.008)
+    scl = bp["sclerenchyma_cell_diameter"]
     scl_w = bp.get("sclerenchyma_cell_width", scl)
     minx, miny, maxx, maxy = env_local.bounds
-    n_out = int(bp.get("n_caps_layers_outward", 0))
-    n_in = int(bp.get("n_caps_layers_inward", 0))
+    n_out = int(bp["n_caps_layers_outward"])
+    n_in = int(bp["n_caps_layers_inward"])
     flank = bp.get("n_caps_layers_outward_flank")
     n_out_flank = n_out if flank is None else min(int(flank), n_out)
     span = max(maxx - minx, maxy - miny) + (max(n_out, n_in) + 1) * scl + 1.0
@@ -979,9 +1093,10 @@ def bundle_cambium_anchor(bp: dict) -> float:
     the bundle carries no cambium band - a concentric bundle, or ``has_cambium``
     False - so an un-anchored bundle stays centred on the curve as before.
     """
-    env = _local_envelope(bp["width"], bp["height"], bp.get("shape", "ellipse"),
-                          focus_exponent=bp.get("focus_exponent", 4.0),
-                          egg_waist=bp.get("egg_waist", 0.6))
+    bp = _with_defaults(bp, BUNDLE_SPEC_DEFAULTS)
+    env = _local_envelope(bp["width"], bp["height"], bp["shape"],
+                          focus_exponent=bp["focus_exponent"],
+                          egg_waist=bp["egg_waist"])
     working, _ = _sheath_zones(env, bp)
     mode, spec = bundle_layout(bp)
     if mode != "banded":
@@ -1047,11 +1162,12 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
     fascicular and interfascicular cambium in one pass along a shared contour so
     they share the same number of cell files.
     """
+    bp, xylem, phloem, cambium = _bundle_specs(bp, xylem, phloem, cambium)
     result = BundleResult()
     theta_deg = np.degrees(theta)
-    env_local = _local_envelope(bp["width"], bp["height"], bp.get("shape", "ellipse"),
-                                focus_exponent=bp.get("focus_exponent", 4.0),
-                                egg_waist=bp.get("egg_waist", 0.6))
+    env_local = _local_envelope(bp["width"], bp["height"], bp["shape"],
+                                focus_exponent=bp["focus_exponent"],
+                                egg_waist=bp["egg_waist"])
 
     working, sheath_local = _sheath_zones(env_local, bp)
 
@@ -1065,7 +1181,7 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
                        if cap_region_local is not None else env_local)
 
     mode, spec = bundle_layout(bp)
-    is_face = mode == "banded" and bp.get("xylem_layout", "packed") == "face"
+    is_face = mode == "banded" and bp["xylem_layout"] == "face"
     if is_face:
         # Monocot face bundle: the whole envelope is one region - metaxylem,
         # protoxylem+lacunae and the phloem ellipse are placed explicitly inside it
@@ -1076,7 +1192,7 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
     else:
         core_role, ring_role = spec
         zones_local = partition_concentric(working, core_role, ring_role,
-                                           bp.get("core_width", 0.05), bp.get("core_height", 0.05))
+                                           bp["core_width"], bp["core_height"])
 
     # Footprint (envelope + fibre caps) and the bare envelope in the world frame -
     # the outer bundle sheath is grown against the local tissue from the footprint at
@@ -1109,7 +1225,7 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
             continue
         result.zone_polygons.append((role, geom))
         if role == "xylem":
-            layout = bp.get("xylem_layout", "packed")
+            layout = bp["xylem_layout"]
             if layout == "face":
                 _fill_xylem_face(cells, rng, geom, cx, cy, theta, bp, phloem, result)
             elif layout == "files":
@@ -1192,16 +1308,17 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     Returns a :class:`BundleResult` (envelope for the removal mask, vessel + zone
     polygons) so the caller registers it like any other bundle.
     """
+    bp, xylem, phloem, cambium = _bundle_specs(bp, xylem, phloem, cambium)
     result = BundleResult()
-    r0 = float(bp.get("arc_radius", 0.25))
-    span = np.radians(float(bp.get("arc_degrees", 70.0)))
+    r0 = float(bp["arc_radius"])
+    span = np.radians(float(bp["arc_degrees"]))
     if r0 <= 0.0 or span <= 0.0:
         return result
-    half_cam = float(bp.get("arc_cambium_thickness", 0.015)) / 2.0
-    xt = float(bp.get("arc_xylem_thickness", 0.05))
-    pt = float(bp.get("arc_phloem_thickness", 0.035))
-    st = float(bp.get("arc_sclerenchyma_thickness", 0.0))
-    if not bp.get("phloem_outward", True):
+    half_cam = float(bp["arc_cambium_thickness"]) / 2.0
+    xt = float(bp["arc_xylem_thickness"])
+    pt = float(bp["arc_phloem_thickness"])
+    st = float(bp["arc_sclerenchyma_thickness"])
+    if not bp["phloem_outward"]:
         theta = theta + np.pi        # phloem faces the adaxial side instead
 
     # Curvature centre on the adaxial side; the outward (+radial) direction is abaxial.
@@ -1254,8 +1371,8 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     cambium_zone = clip(cambium_band)
     scl_zone = clip(scl_band) if not scl_band.is_empty else None
 
-    p_diam = float(bp.get("parenchyma_diameter", 0.012))
-    p_w = float(bp.get("parenchyma_width", 0.012))
+    p_diam = float(bp["parenchyma_diameter"])
+    p_w = float(bp["parenchyma_width"])
     vgrow = 0.25 * (p_diam + p_w)
 
     # --- xylem: endarch-graded vessels, optionally cut into radial files ------
@@ -1263,13 +1380,13 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
         grr = _radius_range(xylem_zone, ox, oy)
         pieces = [xylem_zone]
         rays = []                    # (corridor polygon, centre angle) per xylem ray
-        n_files = int(bp.get("n_xylem_files", 0))
-        if bp.get("xylem_layout", "packed") == "files" and n_files >= 2:
+        n_files = int(bp["n_xylem_files"])
+        if bp["xylem_layout"] == "files" and n_files >= 2:
             # Split the arc into n_files angular sub-wedges (radial files); the
             # parenchyma pass over the whole annulus fills the seams between them.
             # With arc_ray_width > 0, each seam becomes a constant-width corridor
             # (a ray) kept free of vessels and filled with thin radial cells.
-            ray_w = float(bp.get("arc_ray_width", 0.0))
+            ray_w = float(bp["arc_ray_width"])
             if ray_w > 0.0:
                 for k in range(1, n_files):
                     bk = a0 + (a1 - a0) * k / n_files
@@ -1295,27 +1412,27 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
             vs, _ = _pack_place(
                 cells, rng, piece, "xylem", cx, cy,
                 voronoi_grow=vgrow, r_floor=p_diam * 0.4, n_border=25,
-                proportion=float(bp.get("prop_vessel", 0.55)),
+                proportion=float(bp["prop_vessel"]),
                 # large toward the cambium (endarch) unless asked for the inner face
-                direction=("center" if bp.get("arc_xylem_large_side", "cambium") == "inner"
+                direction=("center" if bp["arc_xylem_large_side"] == "inner"
                            else "edge"),
                 gradient_center=(ox, oy), gradient_radial_range=grr,
-                diameter_max=xylem.get("vessel_diameter", 0.045),
-                diameter_min=xylem.get("vessel_diameter_min", 0.012),
-                diameter_sd=xylem.get("vessel_diameter_sd", 0.003),
+                diameter_max=xylem["vessel_diameter"],
+                diameter_min=xylem["vessel_diameter_min"],
+                diameter_sd=xylem["vessel_diameter_sd"],
                 distribution=xylem.get("vessel_diameter_distribution"),
-                gradient_function=xylem.get("gradient_function", "five_pl"),
-                gradient_inflection=xylem.get("gradient_inflection", 0.5),
-                gradient_steepness=xylem.get("gradient_steepness", 3.0),
-                gradient_asymmetry=xylem.get("gradient_asymmetry", 1.0),
+                gradient_function=xylem["gradient_function"],
+                gradient_inflection=xylem["gradient_inflection"],
+                gradient_steepness=xylem["gradient_steepness"],
+                gradient_asymmetry=xylem["gradient_asymmetry"],
             )
             vessels.extend(vs)
         result.vessel_polygons.extend(vessels)
         if rays:
             from openalea.granap.secondary_growth import fill_medullar_rays
-            mr = dict(base_width=float(bp.get("arc_ray_width", 0.0)),
-                      cell_width=float(bp.get("arc_ray_cell_width", 0.005)),
-                      cell_diameter=float(bp.get("arc_ray_cell_length", 0.012)))
+            mr = dict(base_width=float(bp["arc_ray_width"]),
+                      cell_width=float(bp["arc_ray_cell_width"]),
+                      cell_diameter=float(bp["arc_ray_cell_length"]))
             next_id = cells.next_group_id()
             for corridor, bk in rays:
                 next_id = fill_medullar_rays(cells, corridor, bk, ox, oy, mr, next_id)
@@ -1330,7 +1447,7 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     # sector-by-sector.  The seams are invisible - filled by the parenchyma pass.
     if phloem_zone is not None and not phloem_zone.is_empty:
         ph_arc = (r0 + half_cam + pt) * span
-        sieve_d = float(phloem.get("sieve_diameter", 0.012))
+        sieve_d = float(phloem["sieve_diameter"])
         n_sec = max(1, int(round(ph_arc / (10.0 * sieve_d))))
         occupied = []
         for k in range(n_sec):
@@ -1357,8 +1474,8 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     # --- sclerenchyma arc outside the phloem ----------------------------------
     if scl_zone is not None and not scl_zone.is_empty:
         _fill_parenchyma(cells, scl_zone, None, "sclerenchyma", cx, cy,
-                         float(bp.get("arc_sclerenchyma_cell_diameter", 0.01)),
-                         float(bp.get("arc_sclerenchyma_cell_width", 0.01)))
+                         float(bp["arc_sclerenchyma_cell_diameter"]),
+                         float(bp["arc_sclerenchyma_cell_width"]))
         result.zone_polygons.append(("sclerenchyma", scl_zone))
 
     envelope = unary_union([z for z in (xylem_zone, cambium_zone, phloem_zone, scl_zone)

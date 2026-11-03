@@ -882,7 +882,8 @@ class LeafVascularBundleParams(BaseParams):
     """One leaf vein size-class: a transverse bundle (xylem adaxial / phloem abaxial),
     the raised-cosine rib it raises on the lamina, and optional sclerenchyma girders.
     Several specs give vein size-classes (midrib / minor). Bundle-internal fields not
-    listed here fall back to the ``build_bundle`` defaults."""
+    listed here (parenchyma, sheath, caps, metaxylem, phloem split, ...) take their
+    defaults from ``vascular_bundle.BUNDLE_SPEC_DEFAULTS``."""
     name        : str = "vascular_bundle"
     # -- type ---------------------------------------------------------------
     bundle_type : Literal["collateral", "bicollateral", "concentric"] = Field(default="collateral", title="Bundle Type", description="Vein bundle type; leaves are collateral (xylem inner/adaxial, phloem outer/abaxial).")
