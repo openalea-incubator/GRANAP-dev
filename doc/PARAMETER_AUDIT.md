@@ -217,6 +217,13 @@ Declared but read nowhere in the organ code:
 To confirm one by one before removing: a field can also be read through a
 computed key.
 
+**Status (2026-11-03).** The five fields are removed (no generated cell changes).
+Two examples set them (`root/dicot_nettle.py`: `parenchyma_width_sd`;
+`root/gallery_secondary_xylem.py`: `inter_cellular_space_proportion`); those
+lines are removed. Old XML / dict input that still carries these keys is
+unaffected (unknown keys of a plain dict are ignored). Still open: the needle
+`randomness` and `Strasburger cells` blocks, which no code reads.
+
 ### F8. Species examples need many overrides
 
 | Example | `set_value(s)` | Primary | Advanced | Rendering | New blocks | Most-touched blocks |

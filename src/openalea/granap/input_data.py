@@ -154,7 +154,6 @@ class BaseShapeParams(BaseParams):
 class InterCellularSpacesParams(BaseParams):
     name      : str             = "inter_cellular_spaces"
     tissue    : List[str]       = Field(default=["cortex", "exodermis"], title="Tissue", description="One or more tissue names to apply intercellular spaces to. Adjacent tissues in the list will have spaces generated at their shared boundary.")
-    inter_cellular_space_proportion : float = Field(default=0.1, ge=0.0, le=1.0, title="Intercellular Space Proportion", description="Proportion of intercellular spaces in the tissue from 0 to 1")
     smoothness: Union[float, List[float]] = Field(default=[0.05, 0.05], title="Smoothness", description="Smoothness per tissue (0-1). Provide a single float applied to all tissues, or a list with one value per tissue.")
 
     @model_validator(mode="after")
@@ -299,7 +298,6 @@ class VascularBundleParams(BaseParams):
     sclerenchyma_cell_diameter : float = Field(default=0.005, ge=0.00001, title="Sheath Cell Diameter", description="Diameter (radial) of the sclerenchyma (fibre) cells in the sheath.")
     sclerenchyma_cell_width : float = Field(default=0.005, ge=0.00001, title="Sheath Cell Width", description="Tangential width of the sclerenchyma (fibre) cells in the sheath. Raise it (with the diameter) to use fewer, larger fibres.")
     outer_sheath     : bool  = Field(default=True, title="Outer Bundle Sheath", description="Wrap the bundle in one extra file of 'bundle sheath' cells just outside the envelope, sized at the mean of the (inner) sheath cell and the surrounding ground-tissue cell - a transition layer between the bundle and the ground tissue. Set False to omit it.")
-    outer_sheath_clearance : float = Field(default=0.5, ge=0.0, title="Outer Sheath Clearance", description="How much further out (beyond the sheath ring) the removal mask clears the surrounding ground cells, in ground-cell diameters. Raise it if the neighbouring ground cells are cut too harshly against the sheath; 0 = mask stops at the sheath ring.")
     # -- ground parenchyma + phloem composition (cells that fill the bundle) -
     prop_vessel      : float = Field(default=0.5, ge=0.0, le=1.0, title="Proportion Vessels", description="Fraction of the (packed) xylem zone occupied by vessels; the rest is xylem parenchyma packed around them.")
     prop_sieve       : float = Field(default=0.5, ge=0.0, le=1.0, title="Proportion Sieve", description="Fraction of the phloem ellipse occupied by sieve elements + companion cells together; the rest is parenchyma.")
@@ -606,7 +604,6 @@ class DicotSecondaryXylemParams(BaseParams):
     must_be_adjacent    : bool  = Field(default=False, title="Must Be Adjacent",                         description="If True, each new vessel circle must be tangent to at least one already-placed circle (first circle is always placed freely).")
     parenchyma_diameter    : float = Field(default=0.025,  ge=0.00001, title="Parenchyma Diameter",      description="Mean cell diameter for ray parenchyma zones (angular gaps between pizza slices).")
     parenchyma_diameter_sd : float = Field(default=0.001, ge=0.0,     title="Parenchyma Diameter SD",   description="Standard deviation of ray parenchyma cell diameter.")
-    parenchyma_width_sd    : float = Field(default=0.001, ge=0.0,     title="Parenchyma Width SD",      description="Standard deviation of ray parenchyma cell width.")
     parenchyma_width       : float = Field(default=0.015,  ge=0.00001, title="Parenchyma Width",         description="Buffer distance used to shape the transition zone near pizza-slice boundaries and as the tangential cell width near the outer cambium.")
 
 class DicotSecondaryPhloemParams(BaseParams):
@@ -758,7 +755,6 @@ class XylemParams(BaseParams):
     n_files      : int   = Field(default=10,    ge=1, title = "Number of Xylem Vessels", description = "Number of xylem vessels to generate")
     cell_diameter: float = Field(default=0.007, ge=0.00001, title = "Cell Diameter", description = "Diameter of the xylem vessels")
     n_clusters   : int   = Field(default=4,     ge=1, title = "Number of Clusters", description = "Number of clusters of xylem vessels")
-    n_per_cluster: int   = Field(default=3,     ge=1, title = "Number of Vessels per Cluster", description = "Number of xylem vessels per cluster")
 
 
 class PhloemParams(BaseParams):
@@ -774,7 +770,6 @@ class CambiumParams(BaseParams):
 
 class StrasburgerCellsParams(BaseParams):
     name          : str   = "Strasburger cells"
-    layer_diameter: float = Field(default=0.002, ge=0.00001, title = "Layer Diameter", description = "Diameter of the Strasburger cells")
     cell_diameter : float = Field(default=0.05,  ge=0.00001, title = "Cell Diameter", description = "Diameter of the Strasburger cells")
 
 
@@ -1091,7 +1086,7 @@ def _build_bundle_field_meta() -> Dict[str, Dict[str, Any]]:
                                "protoxylem_relative_distance", "lacuna", "lacuna_width", "lacuna_height"]),
         "sheath":            (None, ["sheath", "sheath_thickness", "n_caps_layers_outward",
                                "n_caps_layers_outward_flank", "n_caps_layers_inward",
-                               "sclerenchyma_cell_diameter", "sclerenchyma_cell_width", "outer_sheath", "outer_sheath_clearance"]),
+                               "sclerenchyma_cell_diameter", "sclerenchyma_cell_width", "outer_sheath"]),
         "composition":       (None, ["prop_vessel", "prop_sieve", "phloem_width", "phloem_height", "phloem_relative_distance",
                                "parenchyma_diameter", "parenchyma_width", "sieve_diameter_min",
                                "companion_cell_diameter", "companion_cell_width"]),
@@ -1110,7 +1105,6 @@ def _build_bundle_field_meta() -> Dict[str, Dict[str, Any]]:
         "inner_cambium":         ("bundle_type", {"bicollateral"}),
         "xylem_layout":    None, "n_xylem_files": ("xylem_layout", {"files"}),
         "xylem_file_jitter": ("xylem_layout", {"files"}),
-        "outer_sheath_clearance": ("outer_sheath", {True}),
         "ring_shape":      None, "ring_ellipse_ratio": ("ring_shape", {"ellipse"}),
         "radius":          ("placement", {"even"}), "angle": ("placement", {"even"}),
         "radius_min":      ("placement", {"random", "spaced"}),
@@ -1206,8 +1200,8 @@ RENDERING_KNOBS: set = {
     "packing_strategy", "first_vessel_shift", "n_candidates", "xylem_file_jitter",
     "allow_ellipse", "ellipse_max_aspect", "enforce_gradient_min",
     "gradient_function", "gradient_steepness", "gradient_asymmetry", "gradient_inflection",
-    "smoothness", "inter_cellular_space_proportion", "edge_radius",
-    "outer_sheath_clearance", "size_gradient_function", "size_gradient_inflection",
+    "smoothness", "edge_radius",
+    "size_gradient_function", "size_gradient_inflection",
     "size_gradient_steepness", "size_gradient_asymmetry", "first_vessel_shift",
 }
 

@@ -84,7 +84,6 @@ def main(show=True):
     data.set_value("secondary_xylem", "must_be_adjacent", False)
     data.set_value("secondary_xylem", "parenchyma_diameter", 0.022)
     data.set_value("secondary_xylem", "parenchyma_diameter_sd", 0.003)
-    data.set_value("secondary_xylem", "parenchyma_width_sd", 0.005)
     data.set_value("secondary_xylem", "parenchyma_width", 0.015)     
 
     # -- Primary cambium ring (valleys first, maturing outward) -------------

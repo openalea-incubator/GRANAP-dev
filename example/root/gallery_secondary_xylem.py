@@ -23,7 +23,6 @@ def make_secondary_root(**overrides) -> RootAnatomy:
     # Intercellular spaces between axial parenchyma cells in the secondary xylem zone
     data.params.append(InterCellularSpacesParams(
         tissue=["stele"],
-        inter_cellular_space_proportion=0.1,
         smoothness=0.05,
     ))
     return RootAnatomy(data, seed=SEED)

@@ -68,7 +68,6 @@
     "cortex",
     "exodermis"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": [
     0.05,
     0.05
@@ -214,7 +213,6 @@
    "must_be_adjacent": false,
    "parenchyma_diameter": 0.025,
    "parenchyma_diameter_sd": 0.001,
-   "parenchyma_width_sd": 0.001,
    "parenchyma_width": 0.015
   },
   {
@@ -255,7 +253,6 @@
     "cortex",
     "exodermis"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": [
     0.05,
     0.05
@@ -401,7 +398,6 @@
    "must_be_adjacent": false,
    "parenchyma_diameter": 0.025,
    "parenchyma_diameter_sd": 0.001,
-   "parenchyma_width_sd": 0.001,
    "parenchyma_width": 0.015
   },
   {
@@ -562,7 +558,6 @@
    "must_be_adjacent": false,
    "parenchyma_diameter": 0.025,
    "parenchyma_diameter_sd": 0.001,
-   "parenchyma_width_sd": 0.001,
    "parenchyma_width": 0.015
   },
   {
@@ -603,7 +598,6 @@
     "cortex",
     "exodermis"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": [
     0.05,
     0.05
@@ -774,7 +768,6 @@
    "sclerenchyma_cell_diameter": 0.005,
    "sclerenchyma_cell_width": 0.005,
    "outer_sheath": true,
-   "outer_sheath_clearance": 0.5,
    "prop_vessel": 0.5,
    "prop_sieve": 0.5,
    "phloem_width": 0.045,
@@ -814,7 +807,6 @@
    "tissue": [
     "cortex"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": 0.05
   },
   {
@@ -946,7 +938,6 @@
    "must_be_adjacent": false,
    "parenchyma_diameter": 0.01,
    "parenchyma_diameter_sd": 0.001,
-   "parenchyma_width_sd": 0.001,
    "parenchyma_width": 0.01
   },
   {
@@ -1025,7 +1016,6 @@
    "sclerenchyma_cell_diameter": 0.005,
    "sclerenchyma_cell_width": 0.005,
    "outer_sheath": true,
-   "outer_sheath_clearance": 0.5,
    "prop_vessel": 0.7,
    "prop_sieve": 0.5,
    "phloem_width": 0.045,
@@ -1056,7 +1046,6 @@
    "tissue": [
     "cortex"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": 0.05
   },
   {
@@ -1198,7 +1187,6 @@
    "sclerenchyma_cell_diameter": 0.005,
    "sclerenchyma_cell_width": 0.005,
    "outer_sheath": true,
-   "outer_sheath_clearance": 0.5,
    "prop_vessel": 0.5,
    "prop_sieve": 0.5,
    "phloem_width": 0.045,
@@ -1251,7 +1239,6 @@
    "tissue": [
     "cortex"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": 0.05
   },
   {
@@ -1313,8 +1300,7 @@
    "name": "xylem",
    "n_files": 10,
    "cell_diameter": 0.007,
-   "n_clusters": 4,
-   "n_per_cluster": 3
+   "n_clusters": 4
   },
   {
    "name": "phloem",
@@ -1327,7 +1313,6 @@
   },
   {
    "name": "Strasburger cells",
-   "layer_diameter": 0.002,
    "cell_diameter": 0.05
   },
   {
@@ -1674,7 +1659,6 @@
    "tissue": [
     "spongy"
    ],
-   "inter_cellular_space_proportion": 0.1,
    "smoothness": 0.22
   },
   {
