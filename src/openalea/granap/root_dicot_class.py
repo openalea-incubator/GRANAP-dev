@@ -41,131 +41,145 @@ class DicotRootAnatomy(RootAnatomy):
     """Dicot root: star-shaped xylem with cambium and phloem; optional secondary growth."""
 
     def _parse_vascular_params(self) -> None:
-        xylem   = self._get_param("xylem")
-        phloem  = self._get_param("phloem")
-        cambium = self._get_param("cambium")
+        # Absent xylem / phloem / cambium block: that tissue is not built.  The
+        # values are then read from the model defaults and never used.
+        xylem   = self._block("xylem")
+        phloem  = self._block("phloem")
+        cambium = self._block("cambium")
 
-        # Primary phloem is built only when its param entry is present (opt-out).
-        self.has_primary_phloem = bool(phloem)
+        self.has_primary_phloem = self._has_param("phloem")
+        self.has_primary_cambium = self._has_param("cambium")
 
         self.vascular_params.update({
-            "xylem_diameter_max":        float(xylem.get("vessel_diameter",      0.09)),
-            "xylem_diameter_min":        float(xylem.get("vessel_diameter_min",  0.01)),
-            "xylem_diameter_sd":         float(xylem.get("vessel_diameter_sd",   0.002)),
+            "xylem_diameter_max":        float(xylem["vessel_diameter"]),
+            "xylem_diameter_min":        float(xylem["vessel_diameter_min"]),
+            "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
             "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
-            "n_vascular_peak":           int(xylem.get("n_vascular_peak",        3)),
-            "inner_radius_xylem":        float(xylem.get("radius_valley_side",   0.05)),
-            "outer_radius_xylem":        float(xylem.get("radius_peak_side",     0.22)),
-            "arc_top_xylem":             float(xylem.get("arc_peak_side",        0.03)),
-            "arc_bottom_xylem":          float(xylem.get("arc_valley_side",      0.03)),
-            "xylem_gradient_function":   str(xylem.get("gradient_function",      "five_pl")),
-            "xylem_gradient_inflection": float(xylem.get("gradient_inflection",  0.7)),
-            "xylem_gradient_steepness":  float(xylem.get("gradient_steepness",   5.0)),
-            "xylem_gradient_asymmetry":  float(xylem.get("gradient_asymmetry",   1.0)),
-            "xylem_enforce_gradient_min": float(xylem.get("enforce_gradient_min", 0.0)),
-            "xylem_allow_ellipse":       bool(xylem.get("allow_ellipse",        False)),
-            "xylem_ellipse_max_aspect":  float(xylem.get("ellipse_max_aspect",  2.0)),
-            "xylem_packing_strategy":    str(xylem.get("packing_strategy",      "space")),
-            "xylem_first_vessel_shift":  float(xylem.get("first_vessel_shift",   0.7)),
-            "pith_radius":               float(xylem.get("pith_radius",          0.0)),
-            "xylem_direction":           str(xylem.get("direction",              "center")),
-            "phloem_diameter":           float(phloem.get("sieve_diameter",      0.005)),
-            "phloem_diameter_sd":        float(phloem.get("sieve_diameter_sd",   0.001)),
+            "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+            "inner_radius_xylem":        float(xylem["radius_valley_side"]),
+            "outer_radius_xylem":        float(xylem["radius_peak_side"]),
+            "arc_top_xylem":             float(xylem["arc_peak_side"]),
+            "arc_bottom_xylem":          float(xylem["arc_valley_side"]),
+            "xylem_gradient_function":   str(xylem["gradient_function"]),
+            "xylem_gradient_inflection": float(xylem["gradient_inflection"]),
+            "xylem_gradient_steepness":  float(xylem["gradient_steepness"]),
+            "xylem_gradient_asymmetry":  float(xylem["gradient_asymmetry"]),
+            "xylem_enforce_gradient_min": float(xylem["enforce_gradient_min"]),
+            "xylem_allow_ellipse":       bool(xylem["allow_ellipse"]),
+            "xylem_ellipse_max_aspect":  float(xylem["ellipse_max_aspect"]),
+            "xylem_packing_strategy":    str(xylem["packing_strategy"]),
+            "xylem_first_vessel_shift":  float(xylem["first_vessel_shift"]),
+            "pith_radius":               float(xylem["pith_radius"]),
+            "xylem_direction":           str(xylem["direction"]),
+            "phloem_diameter":           float(phloem["sieve_diameter"]),
+            "phloem_diameter_sd":        float(phloem["sieve_diameter_sd"]),
             "phloem_diameter_distribution":        phloem.get("sieve_diameter_distribution"),
-            "phloem_width":              float(phloem.get("cluster_width",       0.15)),
-            "phloem_height":             float(phloem.get("cluster_height",      0.2)),
-            "relative_phloem":           float(phloem.get("relative_distance",   0.2)),
-            "cambium_cell_diameter":     float(cambium.get("cell_diameter",      0.015)),
-            "cambium_cell_width":        float(cambium.get("cell_width",         0.03)),
-            "cambium_primary_radius_valley_side":   float(cambium.get("radius_valley_side", 0.10)),
-            "cambium_primary_radius_peak_side":   float(cambium.get("radius_peak_side",   0.28)),
-            "cambium_primary_visible_distance": float(cambium.get("visible_distance", 0.15)),
-            "cambium_primary_arc_peak_side":    float(cambium.get("arc_peak_side",   0.1)),
-            "cambium_primary_arc_valley_side": float(cambium.get("arc_valley_side", 0.07)),
+            "phloem_width":              float(phloem["cluster_width"]),
+            "phloem_height":             float(phloem["cluster_height"]),
+            "relative_phloem":           float(phloem["relative_distance"]),
+            "cambium_cell_diameter":     float(cambium["cell_diameter"]),
+            "cambium_cell_width":        float(cambium["cell_width"]),
+            "cambium_primary_radius_valley_side":   float(cambium["radius_valley_side"]),
+            "cambium_primary_radius_peak_side":   float(cambium["radius_peak_side"]),
+            "cambium_primary_visible_distance": float(cambium["visible_distance"]),
+            "cambium_primary_arc_peak_side":    float(cambium["arc_peak_side"]),
+            "cambium_primary_arc_valley_side": float(cambium["arc_valley_side"]),
         })
 
-        sec_growth = self._get_param("secondary_growth")
-        self.vascular_params["secondary_growth"] = bool(sec_growth.get("value", False))
+        if not self._has_param("xylem"):
+            # No xylem block: no xylem, and so no vascular tissue at all (phloem
+            # and cambium are placed relative to the xylem star).
+            self.vascular_params["n_vascular_peak"] = 0
+
+        # A switch: no secondary_growth block means no secondary growth.
+        sec_growth = self._block("secondary_growth")
+        self.vascular_params["secondary_growth"] = (self._has_param("secondary_growth")
+                                                    and bool(sec_growth["value"]))
         self.has_secondary_phloem = False
 
         if self.vascular_params["secondary_growth"]:
-            sec_xylem = self._get_param("secondary_xylem")
-            sec_cam   = self._get_param("secondary_cambium")
+            # Secondary growth needs its cambium; the secondary xylem is optional.
+            sec_cam   = self._require_param("secondary_cambium")
+            sec_xylem = self._block("secondary_xylem")
+            self.has_secondary_xylem = self._has_param("secondary_xylem")
             self.secondary_xylem_params = {
-                "prop_stele":             float(sec_xylem.get("prop_stele",             0.5)),
-                "cell_diameter":          float(sec_xylem.get("cell_diameter",          0.01)),
-                "cell_width":             float(sec_xylem.get("cell_width",             0.01)),
-                "vessel_diameter":        float(sec_xylem.get("vessel_diameter",        0.06)),
-                "vessel_diameter_sd":     float(sec_xylem.get("vessel_diameter_sd",     0.005)),
+                "prop_stele":             float(sec_xylem["prop_stele"]),
+                "cell_diameter":          float(sec_xylem["cell_diameter"]),
+                "cell_width":             float(sec_xylem["cell_width"]),
+                "vessel_diameter":        float(sec_xylem["vessel_diameter"]),
+                "vessel_diameter_sd":     float(sec_xylem["vessel_diameter_sd"]),
                 "vessel_diameter_distribution":     sec_xylem.get("vessel_diameter_distribution"),
-                "vessel_diameter_min":    float(sec_xylem.get("vessel_diameter_min",    0.02)),
-                "gradient_function":      str(sec_xylem.get("gradient_function",        "five_pl")),
-                "gradient_inflection":    float(sec_xylem.get("gradient_inflection",    0.7)),
-                "gradient_steepness":     float(sec_xylem.get("gradient_steepness",     5.0)),
-                "gradient_asymmetry":     float(sec_xylem.get("gradient_asymmetry",     1.0)),
-                "enforce_gradient_min":   float(sec_xylem.get("enforce_gradient_min",   0.0)),
-                "allow_ellipse":          bool(sec_xylem.get("allow_ellipse",           False)),
-                "ellipse_max_aspect":     float(sec_xylem.get("ellipse_max_aspect",     2.0)),
-                "packing_strategy":       str(sec_xylem.get("packing_strategy",         "space")),
-                "prop_vessel_ring":       float(sec_xylem.get("prop_vessel_ring",       0.5)),
-                "n_ring":                 max(1, int(sec_xylem.get("n_ring",            1))),
-                "must_be_adjacent":       bool(sec_xylem.get("must_be_adjacent",        False)),
-                "parenchyma_diameter":    float(sec_xylem.get("parenchyma_diameter",    0.03)),
-                "parenchyma_diameter_sd": float(sec_xylem.get("parenchyma_diameter_sd", 0.002)),
-                "parenchyma_width":       float(sec_xylem.get("parenchyma_width",       0.01)),
+                "vessel_diameter_min":    float(sec_xylem["vessel_diameter_min"]),
+                "gradient_function":      str(sec_xylem["gradient_function"]),
+                "gradient_inflection":    float(sec_xylem["gradient_inflection"]),
+                "gradient_steepness":     float(sec_xylem["gradient_steepness"]),
+                "gradient_asymmetry":     float(sec_xylem["gradient_asymmetry"]),
+                "enforce_gradient_min":   float(sec_xylem["enforce_gradient_min"]),
+                "allow_ellipse":          bool(sec_xylem["allow_ellipse"]),
+                "ellipse_max_aspect":     float(sec_xylem["ellipse_max_aspect"]),
+                "packing_strategy":       str(sec_xylem["packing_strategy"]),
+                "prop_vessel_ring":       float(sec_xylem["prop_vessel_ring"]),
+                "n_ring":                 max(1, int(sec_xylem["n_ring"])),
+                "must_be_adjacent":       bool(sec_xylem["must_be_adjacent"]),
+                "parenchyma_diameter":    float(sec_xylem["parenchyma_diameter"]),
+                "parenchyma_diameter_sd": float(sec_xylem["parenchyma_diameter_sd"]),
+                "parenchyma_width":       float(sec_xylem["parenchyma_width"]),
             }
             self.secondary_cambium_params = {
-                "cell_diameter":  float(sec_cam.get("cell_diameter",  0.015)),
-                "cell_width":     float(sec_cam.get("cell_width",     0.025)),
+                "cell_diameter":  float(sec_cam["cell_diameter"]),
+                "cell_width":     float(sec_cam["cell_width"]),
                 # Named relative to the primary xylem: radius_peak_side /
                 # arc_peak_side are on the primary-xylem-peak side, radius_valley_side
                 # / arc_valley_side on the primary-xylem-valley side.  The mapping to
                 # the star's geometric r_min/r_max is done in
                 # _build_secondary_cambium_polygon (the star is rotated half a period).
-                "radius_peak_side":   float(sec_cam.get("radius_peak_side",   0.40)),
-                "radius_valley_side": float(sec_cam.get("radius_valley_side", 0.45)),
-                "arc_peak_side":      float(sec_cam.get("arc_peak_side",      0.20)),
-                "arc_valley_side":    float(sec_cam.get("arc_valley_side",    0.10)),
-                "n_peaks":        int(sec_cam.get("n_peaks", 0)),
-                "ellipse_ratio":  float(sec_cam.get("ellipse_ratio", 0.75)),
-                "n_layers":       max(1, int(sec_cam.get("n_layers",  1))),
-                "shape":          str(sec_cam.get("shape", "star")),
-                "profile":        list(sec_cam.get("profile", []) or []),
-                "exponent":       float(sec_cam.get("exponent", 4.0)),
+                "radius_peak_side":   float(sec_cam["radius_peak_side"]),
+                "radius_valley_side": float(sec_cam["radius_valley_side"]),
+                "arc_peak_side":      float(sec_cam["arc_peak_side"]),
+                "arc_valley_side":    float(sec_cam["arc_valley_side"]),
+                "n_peaks":        int(sec_cam["n_peaks"]),
+                "ellipse_ratio":  float(sec_cam["ellipse_ratio"]),
+                "n_layers":       max(1, int(sec_cam["n_layers"])),
+                "shape":          str(sec_cam["shape"]),
+                "profile":        list(sec_cam["profile"] or []),
+                "exponent":       float(sec_cam["exponent"]),
             }
 
             # Secondary phloem is built only when its param entry is present
             # (opt-out): remove the "secondary_phloem" param to skip it entirely.
-            sec_phloem = self._get_param("secondary_phloem")
-            self.has_secondary_phloem = bool(sec_phloem)
-            if sec_phloem:
+            sec_phloem = self._block("secondary_phloem")
+            self.has_secondary_phloem = self._has_param("secondary_phloem")
+            if self.has_secondary_phloem:
                 self.secondary_phloem_params = {
-                    "shape":               str(sec_phloem.get("shape",                "trapeze")),
-                    "height":              float(sec_phloem.get("height",              0.1)),
-                    "top_width":           float(sec_phloem.get("top_width",           0.3)),
-                    "alive_distance":      float(sec_phloem.get("alive_distance",      0.05)),
-                    "sieve_diameter":      float(sec_phloem.get("sieve_diameter",      0.015)),
-                    "sieve_diameter_sd":   float(sec_phloem.get("sieve_diameter_sd",   0.001)),
+                    "shape":               str(sec_phloem["shape"]),
+                    "height":              float(sec_phloem["height"]),
+                    "top_width":           float(sec_phloem["top_width"]),
+                    "alive_distance":      float(sec_phloem["alive_distance"]),
+                    "sieve_diameter":      float(sec_phloem["sieve_diameter"]),
+                    "sieve_diameter_sd":   float(sec_phloem["sieve_diameter_sd"]),
                     "sieve_diameter_distribution":   sec_phloem.get("sieve_diameter_distribution"),
-                    "sieve_diameter_min":  float(sec_phloem.get("sieve_diameter_min",  0.008)),
-                    "prop_sieve":          float(sec_phloem.get("prop_sieve",          0.35)),
-                    "companion_diameter":  float(sec_phloem.get("companion_diameter",  0.008)),
-                    "companion_width":     float(sec_phloem.get("companion_width",     0.008)),
-                    "parenchyma_diameter": float(sec_phloem.get("parenchyma_diameter", 0.012)),
-                    "parenchyma_width":    float(sec_phloem.get("parenchyma_width",    0.012)),
+                    "sieve_diameter_min":  float(sec_phloem["sieve_diameter_min"]),
+                    "prop_sieve":          float(sec_phloem["prop_sieve"]),
+                    "companion_diameter":  float(sec_phloem["companion_diameter"]),
+                    "companion_width":     float(sec_phloem["companion_width"]),
+                    "parenchyma_diameter": float(sec_phloem["parenchyma_diameter"]),
+                    "parenchyma_width":    float(sec_phloem["parenchyma_width"]),
                 }
 
-            med_rays = self._get_param("medullar_rays")
+            med_rays = self._block("medullar_rays")
             self.medullar_rays_params = {
-                "n_medullar":         int(med_rays.get("n_medullar",         0)),
-                "n_medullar_rate":    float(med_rays.get("n_medullar_rate",   0.0)),
-                "start_radius":       float(med_rays.get("start_radius",      0.0)),
-                "start_radius_sd":    float(med_rays.get("start_radius_sd",   0.0)),
-                "base_width":         float(med_rays.get("base_width",       0.005)),
-                "cell_diameter":      float(med_rays.get("cell_diameter",    0.025)),
-                "cell_width":         float(med_rays.get("cell_width",       0.005)),
-                "allow_non_vascular": bool(med_rays.get("allow_non_vascular", False)),
+                "n_medullar":         int(med_rays["n_medullar"]),
+                "n_medullar_rate":    float(med_rays["n_medullar_rate"]),
+                "start_radius":       float(med_rays["start_radius"]),
+                "start_radius_sd":    float(med_rays["start_radius_sd"]),
+                "base_width":         float(med_rays["base_width"]),
+                "cell_diameter":      float(med_rays["cell_diameter"]),
+                "cell_width":         float(med_rays["cell_width"]),
+                "allow_non_vascular": bool(med_rays["allow_non_vascular"]),
             }
+            if not self._has_param("medullar_rays"):     # no block: no rays
+                self.medullar_rays_params["n_medullar"] = 0
+                self.medullar_rays_params["n_medullar_rate"] = 0.0
 
     # ------------------------------------------------------------------
     # Vascular tissue
@@ -203,7 +217,7 @@ class DicotRootAnatomy(RootAnatomy):
                     recipe.special("secondary phloem",
                                    lambda: self.fit_secondary_phloem(polygon),
                                    produces=("phloem", "companion_cell", "stele"))
-            else:
+            elif self.has_primary_cambium:
                 recipe.special("primary cambium",
                                lambda: self.fit_primary_cambium_elements(polygon),
                                produces=("cambium",))
@@ -228,7 +242,7 @@ class DicotRootAnatomy(RootAnatomy):
                 recipe.special("secondary phloem",
                                lambda: self.fit_secondary_phloem(polygon),
                                produces=("phloem", "companion_cell", "stele"))
-        else:
+        elif self.has_primary_cambium:
             # Primary cambium is a line fill along the star's visible arc (bespoke).
             recipe.special("primary cambium",
                            lambda: self.fit_primary_cambium_elements(polygon),
@@ -1149,7 +1163,8 @@ class DicotRootAnatomy(RootAnatomy):
             return
 
         # Remove stele parenchyma seeds from the annular zone (secondary growth replaces them)
-        self.all_cells.remove_cells_in_polygon(buffed_annular_zone)
+        if self.has_secondary_xylem:
+            self.all_cells.remove_cells_in_polygon(buffed_annular_zone)
 
         full_angle_per_slice = 2.0 * np.pi / n_peaks
         half_width = full_angle_per_slice * sx["prop_stele"] / 2.0
@@ -1163,6 +1178,8 @@ class DicotRootAnatomy(RootAnatomy):
             [2.0 * np.pi * (k + 0.5) / n_peaks for k in range(n_peaks)]
             if sx["prop_stele"] < 1.0 else []
         )
+        if not self.has_secondary_xylem:
+            return                  # no secondary_xylem block: the zone keeps its stele cells
 
         # Outer radius used for wedge construction (large enough to always cover the annular zone)
         minx, miny, maxx, maxy = secondary_cambium_polygon.bounds

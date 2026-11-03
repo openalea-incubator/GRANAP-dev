@@ -30,7 +30,7 @@ from shapely.ops import unary_union
 from openalea.granap.organ_class import Organ
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.geometry_collection import GeometryProcessor
-from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
+from openalea.granap.input_data import OrganInputData
 from openalea.granap.cell_class import Cell
 from openalea.granap.generate_cell import CellGenerator
 from openalea.granap.tissue_class import TissueRecipe, fill_by_rings, fill_along
@@ -89,7 +89,7 @@ class LeafAnatomy(Organ):
             self.params = input_data
         else:
             self.params = self._default_params()
-        self.params = complete_params(self.params, "leaf", planttype_of(self.params, 1))
+        self._complete_params("leaf", 1)
 
         self._parse_params()
         self._initialize_default_layers()
@@ -102,7 +102,7 @@ class LeafAnatomy(Organ):
     # ------------------------------------------------------------------
 
     def _parse_params(self) -> None:
-        self.global_params = self._get_param("planttype")
+        self.global_params = self._block("planttype")
         self._palisade = self._get_param("palisade")
         self._spongy = self._get_param("spongy")
         self._mesophyll = self._get_param("mesophyll")
@@ -142,7 +142,7 @@ class LeafAnatomy(Organ):
         it comes within a bundle-width of a wider vein already placed, so classes
         don't collide.
         """
-        width = float(self.global_params.get("width", 4.0))
+        width = float(self.global_params["width"])
         placed: List[tuple] = []
         for spec in self._bundle_specs():
             n = int(spec.get("n_bundles", 0))
@@ -206,7 +206,7 @@ class LeafAnatomy(Organ):
 
         Zero on a flat leaf; non-zero wherever the twist or the fold tilts the slab,
         which is exactly where a vein has to lean to stay square to the leaf plane."""
-        h = max(float(self.global_params.get("width", 4.0)) * 1e-3, 1e-4)
+        h = max(float(self.global_params["width"]) * 1e-3, 1e-4)
         y = self._mid_line(np.array([x - h, x + h]))
         return float((y[1] - y[0]) / (2.0 * h))
 
@@ -336,7 +336,7 @@ class LeafAnatomy(Organ):
         thin leaf edges don't render as spikes.  ``edge_radius`` 0 (default) = no
         change; a small value (~half an epidermis cell) blunts the tips and the keel
         point while leaving the broad profile intact."""
-        r = float(self.global_params.get("edge_radius", 0.0))
+        r = float(self.global_params["edge_radius"])
         if r <= 0.0 or poly.is_empty:
             return poly
         opened = poly.buffer(-r).buffer(r)
@@ -465,9 +465,9 @@ class LeafAnatomy(Organ):
         down; with ``phloem_outward`` the phloem then faces the abaxial surface and the
         xylem the adaxial one, square to the local leaf plane.
         """
-        xylem, phloem, cambium = (self._get_param("xylem"),
-                                  self._get_param("phloem"),
-                                  self._get_param("cambium"))
+        xylem, phloem, cambium = (self._tissue("xylem"),
+                                  self._tissue("phloem"),
+                                  self._tissue("cambium"))
         outline = self.generate_base_shape()
         ground = self._ground_cell_size_for_veins()
         placed = []                    # (x, y, spec, envelope) for the girders

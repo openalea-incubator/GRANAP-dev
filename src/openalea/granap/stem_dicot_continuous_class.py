@@ -173,9 +173,9 @@ class ContinuousDicotStemAnatomy(DicotStemAnatomy):
         files (lines); the cambium ring and the phloem annulus stay continuous.
         """
         cyl = self._get_param("vascular_cylinder")
-        xylem = self._get_param("xylem")
-        phloem = self._get_param("phloem")
-        cambium = self._get_param("cambium")
+        xylem = self._tissue("xylem")
+        phloem = self._tissue("phloem")
+        cambium = self._tissue("cambium")
         if not cyl:
             return
 
@@ -210,28 +210,29 @@ class ContinuousDicotStemAnatomy(DicotStemAnatomy):
         # which is what makes 'files' fast.  The parenchyma then fills the strips +
         # the space around the vessels in one pass over the whole annulus.
         grr = _radial_range(xylem_annulus, cx, cy) if not xylem_annulus.is_empty else None
-        n_files = self._n_xylem_files(cyl, xylem, circ)
+        n_files = self._n_xylem_files(cyl, xylem, circ) if xylem is not None else 0
         strips = (self._xylem_file_strips(cyl, cx, cy, grr[0], grr[1], n_files)
                   if grr is not None and n_files >= 2 else [])
         strip_union = unary_union(strips) if strips else None
         xylem_zone = (xylem_annulus.difference(strip_union)
                       if strip_union is not None else xylem_annulus)
         vessels = []
-        for piece in self._pieces(xylem_zone):
+        # no xylem block: the xylem annulus is parenchyma only
+        for piece in (self._pieces(xylem_zone) if xylem is not None else []):
             vs, _ = _pack_place(
                 self.vascular_cells, self.rng, piece, "xylem", cx, cy,
                 voronoi_grow=vgrow, r_floor=p_diam * 0.4, n_border=25,
                 proportion=float(cyl.get("prop_vessel", 0.6)),
                 direction="edge",                 # endarch: large toward the cambium
                 gradient_center=(cx, cy), gradient_radial_range=grr,
-                diameter_max=xylem.get("vessel_diameter", 0.045),
-                diameter_min=xylem.get("vessel_diameter_min", 0.012),
-                diameter_sd=xylem.get("vessel_diameter_sd", 0.004),
+                diameter_max=xylem["vessel_diameter"],
+                diameter_min=xylem["vessel_diameter_min"],
+                diameter_sd=xylem["vessel_diameter_sd"],
                 distribution=xylem.get("vessel_diameter_distribution"),
-                gradient_function=xylem.get("gradient_function", "five_pl"),
-                gradient_inflection=xylem.get("gradient_inflection", 0.5),
-                gradient_steepness=xylem.get("gradient_steepness", 3.0),
-                gradient_asymmetry=xylem.get("gradient_asymmetry", 1.0),
+                gradient_function=xylem["gradient_function"],
+                gradient_inflection=xylem["gradient_inflection"],
+                gradient_steepness=xylem["gradient_steepness"],
+                gradient_asymmetry=xylem["gradient_asymmetry"],
             )
             vessels.extend(vs)
         self.vascular_polygons.extend(vessels)
@@ -249,9 +250,13 @@ class ContinuousDicotStemAnatomy(DicotStemAnatomy):
         # filled by the parenchyma pass and blend into the (>=50%) phloem parenchyma,
         # so the phloem stays one continuous ring.
         if not phloem_annulus.is_empty:
-            n_sec = max(6, int(round(circ / (10.0 * float(phloem.get("sieve_diameter", 0.012))))))
             occupied = []
-            for sec in self._angular_sectors(phloem_annulus, cx, cy, n_sec, r_far):
+            # no phloem block: the phloem annulus is parenchyma only
+            sectors = []
+            if phloem is not None:
+                n_sec = max(6, int(round(circ / (10.0 * float(phloem["sieve_diameter"])))))
+                sectors = self._angular_sectors(phloem_annulus, cx, cy, n_sec, r_far)
+            for sec in sectors:
                 occ = _place_phloem_cells(self.vascular_cells, self.rng, sec,
                                           cx, cy, phloem, cyl)
                 if occ is not None and not occ.is_empty:
@@ -262,7 +267,8 @@ class ContinuousDicotStemAnatomy(DicotStemAnatomy):
 
         # --- continuous cambium ring (reuses the eustele's closed-ring path) -
         conducting = [g for g in (xylem_annulus, phloem_annulus) if not g.is_empty]
-        self._build_cambium(contour, [], conducting, cambium, secondary=True)
+        if cambium is not None:
+            self._build_cambium(contour, [], conducting, cambium, secondary=True)
 
         # --- register removal masks / tissue view ---------------------------
         # The xylem files are parenchyma *inside* the xylem annulus (like the

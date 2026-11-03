@@ -713,7 +713,8 @@ def _fill_xylem_files(cells, rng, zone, cx, cy, theta, xylem, bp, result) -> Non
                      "parenchyma", cx, cy, p_diam, p_w)
 
 
-def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> None:
+def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result,
+                     with_xylem: bool = True, with_phloem: bool = True) -> None:
     """The monocot 'face' bundle, arranged about the bundle centre along +radial.
 
     * **metaxylem** - ``n_metaxylem`` single vessels at the radial *middle*
@@ -762,7 +763,7 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
     dm = float(bp["metaxylem_diameter"])
     dm_sd = float(bp["metaxylem_diameter_sd"])
     dm_min = float(bp.get("metaxylem_diameter_min", dm * 0.5))
-    n_meta = int(bp["n_metaxylem"])
+    n_meta = int(bp["n_metaxylem"]) if with_xylem else 0
     m_gap = float(bp["metaxylem_gap"])
     for k in range(n_meta):
         d = draw(rng, dm, dm_sd, dm_min, None, bp.get("metaxylem_diameter_distribution"))
@@ -780,8 +781,8 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
     px_w = float(bp["protoxylem_width"])
     px_h = float(bp["protoxylem_height"])
     px_rel = float(bp["protoxylem_relative_distance"])
-    n_proto = int(bp["n_protoxylem"])
-    add_lacuna = bool(bp["lacuna"])
+    n_proto = int(bp["n_protoxylem"]) if with_xylem else 0
+    add_lacuna = bool(bp["lacuna"]) and with_xylem
     lac_w = float(bp["lacuna_width"])
     lac_h = float(bp["lacuna_height"]) if add_lacuna else 0.0
 
@@ -845,7 +846,7 @@ def _fill_xylem_face(cells, rng, zone, cx, cy, theta, bp, phloem, result) -> Non
     # sieve element or companion cell is ever seeded over a metaxylem/protoxylem.
     if ell is not None and not ell.is_empty and occupied:
         ell = _largest(ell.difference(unary_union(occupied)))
-    if ell is not None and not ell.is_empty:
+    if with_phloem and ell is not None and not ell.is_empty:
         ph_occ = _place_phloem_cells(cells, rng, ell, cx, cy, phloem, bp)
         if ph_occ is not None:
             occupied.append(ph_occ)
@@ -929,6 +930,12 @@ def _fill_phloem(cells, rng, zone, cx, cy, theta, phloem, bp, result, cluster=Tr
 
     occupied = _place_phloem_cells(cells, rng, sieve_zone, cx, cy, phloem, bp)
     _fill_parenchyma(cells, zone, occupied, "parenchyma", cx, cy, p_diam, p_w)
+
+
+def _fill_bundle_parenchyma(cells, zone, cx, cy, bp) -> None:
+    """Fill the zone of a tissue that is not built (its spec is None) with bundle parenchyma."""
+    _fill_parenchyma(cells, zone, None, "parenchyma", cx, cy,
+                     bp["parenchyma_diameter"], bp["parenchyma_width"])
 
 
 def _fill_cambium(cells, rng, zone, cx, cy, cambium) -> None:
@@ -1162,6 +1169,8 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
     fascicular and interfascicular cambium in one pass along a shared contour so
     they share the same number of cell files.
     """
+    # A tissue whose spec is None is not built: its zone becomes bundle parenchyma.
+    has_xylem, has_phloem, has_cambium = xylem is not None, phloem is not None, cambium is not None
     bp, xylem, phloem, cambium = _bundle_specs(bp, xylem, phloem, cambium)
     result = BundleResult()
     theta_deg = np.degrees(theta)
@@ -1227,17 +1236,26 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
         if role == "xylem":
             layout = bp["xylem_layout"]
             if layout == "face":
-                _fill_xylem_face(cells, rng, geom, cx, cy, theta, bp, phloem, result)
+                _fill_xylem_face(cells, rng, geom, cx, cy, theta, bp, phloem, result,
+                                 with_xylem=has_xylem, with_phloem=has_phloem)
+            elif not has_xylem:
+                _fill_bundle_parenchyma(cells, geom, cx, cy, bp)
             elif layout == "files":
                 _fill_xylem_files(cells, rng, geom, cx, cy, theta, xylem, bp, result)
             else:
                 _fill_xylem_packed(cells, rng, geom, cx, cy, xylem, bp, result)
         elif role == "phloem":
-            _fill_phloem(cells, rng, geom, cx, cy, theta, phloem, bp, result,
-                         cluster=(mode == "banded"))
+            if has_phloem:
+                _fill_phloem(cells, rng, geom, cx, cy, theta, phloem, bp, result,
+                             cluster=(mode == "banded"))
+            else:
+                _fill_bundle_parenchyma(cells, geom, cx, cy, bp)
         elif role == "cambium":
             if fill_cambium:
-                _fill_cambium(cells, rng, geom, cx, cy, cambium)
+                if has_cambium:
+                    _fill_cambium(cells, rng, geom, cx, cy, cambium)
+                else:
+                    _fill_bundle_parenchyma(cells, geom, cx, cy, bp)
 
     # Asymmetric fibre caps: one traced file of sclerenchyma per layer, hugging the
     # pole contour from the envelope edge outward.  Seeded before the outer sheath so
@@ -1308,6 +1326,8 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     Returns a :class:`BundleResult` (envelope for the removal mask, vessel + zone
     polygons) so the caller registers it like any other bundle.
     """
+    # A tissue whose spec is None is not built: its zone becomes parenchyma.
+    has_xylem, has_phloem, has_cambium = xylem is not None, phloem is not None, cambium is not None
     bp, xylem, phloem, cambium = _bundle_specs(bp, xylem, phloem, cambium)
     result = BundleResult()
     r0 = float(bp["arc_radius"])
@@ -1407,6 +1427,8 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
                     piece = piece.difference(ray_union)
                 pieces.extend(p for p in [_largest(piece)]
                               if p is not None and not p.is_empty)
+        if not has_xylem:
+            pieces, rays = [], []
         vessels = []
         for piece in pieces:
             vs, _ = _pack_place(
@@ -1448,7 +1470,7 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
     if phloem_zone is not None and not phloem_zone.is_empty:
         ph_arc = (r0 + half_cam + pt) * span
         sieve_d = float(phloem["sieve_diameter"])
-        n_sec = max(1, int(round(ph_arc / (10.0 * sieve_d))))
+        n_sec = max(1, int(round(ph_arc / (10.0 * sieve_d)))) if has_phloem else 0
         occupied = []
         for k in range(n_sec):
             b0 = a0 + (a1 - a0) * k / n_sec
@@ -1468,7 +1490,10 @@ def build_arc_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float
 
     # --- cambium arc ---------------------------------------------------------
     if cambium_zone is not None and not cambium_zone.is_empty:
-        _fill_cambium(cells, rng, cambium_zone, cx, cy, cambium)
+        if has_cambium:
+            _fill_cambium(cells, rng, cambium_zone, cx, cy, cambium)
+        else:
+            _fill_bundle_parenchyma(cells, cambium_zone, cx, cy, bp)
         result.zone_polygons.append(("cambium", cambium_zone))
 
     # --- sclerenchyma arc outside the phloem ----------------------------------

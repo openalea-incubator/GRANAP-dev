@@ -47,86 +47,94 @@ class MonocotRootAnatomy(RootAnatomy):
     evenly-spaced metaxylem ring with a stele sheath + graded protoxylem poles)."""
 
     def _parse_vascular_params(self) -> None:
-        xylem  = self._get_param("xylem")
-        phloem = self._get_param("phloem")
+        # Absent xylem / phloem block: that tissue is not built.  The values are
+        # then read from the model defaults and never used.
+        xylem  = self._block("xylem")
+        phloem = self._block("phloem")
 
         self.vascular_params.update({
-            "xylem_diameter":         float(xylem.get("vessel_diameter",        0.06)),
-            "xylem_diameter_sd":      float(xylem.get("vessel_diameter_sd",     0.005)),
+            "xylem_diameter":         float(xylem["vessel_diameter"]),
+            "xylem_diameter_sd":      float(xylem["vessel_diameter_sd"]),
             "xylem_diameter_distribution":      xylem.get("vessel_diameter_distribution"),
-            "protoxylem_diameter":    float(xylem.get("protoxylem_diameter",    0.01)),
-            "protoxylem_diameter_sd": float(xylem.get("protoxylem_diameter_sd", 0.002)),
+            "protoxylem_diameter":    float(xylem["protoxylem_diameter"]),
+            "protoxylem_diameter_sd": float(xylem["protoxylem_diameter_sd"]),
             "protoxylem_diameter_distribution": xylem.get("protoxylem_diameter_distribution"),
-            "protoxylem_width":       float(xylem.get("protoxylem_cluster_width",  0.03)),
-            "protoxylem_height":      float(xylem.get("protoxylem_cluster_height", 0.05)),
-            "n_vascular_bundles":     int(xylem.get("n_vascular_bundles",       5)),
-            "n_protoxylem":           int(xylem.get("n_protoxylem",           10)),
-            "phloem_diameter":        float(phloem.get("sieve_diameter",        0.005)),
-            "phloem_diameter_sd":     float(phloem.get("sieve_diameter_sd",     0.001)),
+            "protoxylem_width":       float(xylem["protoxylem_cluster_width"]),
+            "protoxylem_height":      float(xylem["protoxylem_cluster_height"]),
+            "n_vascular_bundles":     int(xylem["n_vascular_bundles"]),
+            "n_protoxylem":           int(xylem["n_protoxylem"]),
+            "phloem_diameter":        float(phloem["sieve_diameter"]),
+            "phloem_diameter_sd":     float(phloem["sieve_diameter_sd"]),
             "phloem_diameter_distribution":     phloem.get("sieve_diameter_distribution"),
-            "phloem_width":           float(phloem.get("cluster_width",         0.02)),
-            "phloem_height":          float(phloem.get("cluster_height",        0.03)),
-            "relative_phloem":        float(phloem.get("relative_distance",     0.5)),
-            "xylem_shape":            str(xylem.get("xylem_shape", "default")),
+            "phloem_width":           float(phloem["cluster_width"]),
+            "phloem_height":          float(phloem["cluster_height"]),
+            "relative_phloem":        float(phloem["relative_distance"]),
+            "xylem_shape":            str(xylem["xylem_shape"]),
         })
 
         # Primary phloem is built only when its param entry is present (opt-out).
-        self.has_primary_phloem = bool(phloem)
+        self.has_primary_phloem = self._has_param("phloem")
 
         if self.vascular_params["xylem_shape"] == "star":
             # Star (actinostele) xylem: a star-shaped region packed with
             # size-graded vessels (shared base-class machinery), phloem in the
             # valleys.  Field names mirror the dicot xylem star.
             self.vascular_params.update({
-                "n_vascular_peak":           int(xylem.get("n_vascular_peak",          5)),
-                "inner_radius_xylem":        float(xylem.get("radius_valley_side",     0.05)),
-                "outer_radius_xylem":        float(xylem.get("radius_peak_side",       0.22)),
-                "arc_top_xylem":             float(xylem.get("arc_peak_side",          0.03)),
-                "arc_bottom_xylem":          float(xylem.get("arc_valley_side",        0.03)),
-                "pith_radius":               float(xylem.get("pith_radius",            0.0)),
-                "xylem_diameter_max":        float(xylem.get("vessel_diameter",        0.06)),
-                "xylem_diameter_min":        float(xylem.get("vessel_diameter_min",    0.01)),
-                "xylem_diameter_sd":         float(xylem.get("vessel_diameter_sd",     0.005)),
+                "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+                "inner_radius_xylem":        float(xylem["radius_valley_side"]),
+                "outer_radius_xylem":        float(xylem["radius_peak_side"]),
+                "arc_top_xylem":             float(xylem["arc_peak_side"]),
+                "arc_bottom_xylem":          float(xylem["arc_valley_side"]),
+                "pith_radius":               float(xylem["pith_radius"]),
+                "xylem_diameter_max":        float(xylem["vessel_diameter"]),
+                "xylem_diameter_min":        float(xylem["vessel_diameter_min"]),
+                "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
                 "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
-                "xylem_gradient_function":   str(xylem.get("gradient_function",        "five_pl")),
-                "xylem_gradient_inflection": float(xylem.get("gradient_inflection",    0.7)),
-                "xylem_gradient_steepness":  float(xylem.get("gradient_steepness",     5.0)),
-                "xylem_gradient_asymmetry":  float(xylem.get("gradient_asymmetry",     1.0)),
-                "xylem_enforce_gradient_min": float(xylem.get("enforce_gradient_min",  0.0)),
-                "xylem_allow_ellipse":       bool(xylem.get("allow_ellipse",           True)),
-                "xylem_ellipse_max_aspect":  float(xylem.get("ellipse_max_aspect",     2.0)),
-                "xylem_packing_strategy":    str(xylem.get("packing_strategy",         "space")),
-                "xylem_first_vessel_shift":  float(xylem.get("first_vessel_shift",     0.7)),
-                "xylem_direction":           str(xylem.get("direction",                "center")),
+                "xylem_gradient_function":   str(xylem["gradient_function"]),
+                "xylem_gradient_inflection": float(xylem["gradient_inflection"]),
+                "xylem_gradient_steepness":  float(xylem["gradient_steepness"]),
+                "xylem_gradient_asymmetry":  float(xylem["gradient_asymmetry"]),
+                "xylem_enforce_gradient_min": float(xylem["enforce_gradient_min"]),
+                "xylem_allow_ellipse":       bool(xylem["allow_ellipse"]),
+                "xylem_ellipse_max_aspect":  float(xylem["ellipse_max_aspect"]),
+                "xylem_packing_strategy":    str(xylem["packing_strategy"]),
+                "xylem_first_vessel_shift":  float(xylem["first_vessel_shift"]),
+                "xylem_direction":           str(xylem["direction"]),
             })
 
         if self.vascular_params["xylem_shape"] == "arch":
             self.vascular_params.update({
                 # Metaxylem ring geometry + size.
-                "xylem_diameter_max":        float(xylem.get("vessel_diameter",        0.06)),
-                "xylem_diameter_min":        float(xylem.get("vessel_diameter_min",    0.01)),
-                "xylem_diameter_sd":         float(xylem.get("vessel_diameter_sd",     0.005)),
+                "xylem_diameter_max":        float(xylem["vessel_diameter"]),
+                "xylem_diameter_min":        float(xylem["vessel_diameter_min"]),
+                "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
                 "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
-                "n_vascular_peak":           int(xylem.get("n_vascular_peak",          5)),
-                "n_metaxylem":               int(xylem.get("n_metaxylem",             0)),
-                "outer_radius_xylem":        float(xylem.get("outer_radius",           0.15)),
-                "pith_radius":               float(xylem.get("pith_radius",           0.0)),
-                "xylem_allow_ellipse":       bool(xylem.get("allow_ellipse",          True)),
-                "xylem_ellipse_max_aspect":  float(xylem.get("ellipse_max_aspect",   2.0)),
+                "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+                "n_metaxylem":               int(xylem["n_metaxylem"]),
+                "outer_radius_xylem":        float(xylem["outer_radius"]),
+                "pith_radius":               float(xylem["pith_radius"]),
+                "xylem_allow_ellipse":       bool(xylem["allow_ellipse"]),
+                "xylem_ellipse_max_aspect":  float(xylem["ellipse_max_aspect"]),
                 # Protoxylem chain (outer band) + its size gradient.
-                "protoxylem_diameter":       float(xylem.get("protoxylem_diameter",     0.01)),
-                "protoxylem_diameter_sd":    float(xylem.get("protoxylem_diameter_sd",  0.001)),
+                "protoxylem_diameter":       float(xylem["protoxylem_diameter"]),
+                "protoxylem_diameter_sd":    float(xylem["protoxylem_diameter_sd"]),
                 "protoxylem_diameter_distribution":    xylem.get("protoxylem_diameter_distribution"),
-                "protoxylem_band_depth":     float(xylem.get("protoxylem_band_depth",   0.0)),
-                "protoxylem_diameter_min":   float(xylem.get("protoxylem_diameter_min", 0.0)),
-                "protoxylem_pole_width_inner": float(xylem.get("protoxylem_pole_width_inner", 0.0)),
-                "protoxylem_pole_width_outer": float(xylem.get("protoxylem_pole_width_outer", 0.0)),
-                "xylem_gradient_function":   str(xylem.get("gradient_function",       "five_pl")),
-                "xylem_gradient_inflection": float(xylem.get("gradient_inflection",   0.7)),
-                "xylem_gradient_steepness":  float(xylem.get("gradient_steepness",    5.0)),
-                "xylem_gradient_asymmetry":  float(xylem.get("gradient_asymmetry",    1.0)),
-                "relative_phloem":           float(phloem.get("relative_distance",    0.5)),
+                "protoxylem_band_depth":     float(xylem["protoxylem_band_depth"]),
+                "protoxylem_diameter_min":   float(xylem["protoxylem_diameter_min"]),
+                "protoxylem_pole_width_inner": float(xylem["protoxylem_pole_width_inner"]),
+                "protoxylem_pole_width_outer": float(xylem["protoxylem_pole_width_outer"]),
+                "xylem_gradient_function":   str(xylem["gradient_function"]),
+                "xylem_gradient_inflection": float(xylem["gradient_inflection"]),
+                "xylem_gradient_steepness":  float(xylem["gradient_steepness"]),
+                "xylem_gradient_asymmetry":  float(xylem["gradient_asymmetry"]),
+                "relative_phloem":           float(phloem["relative_distance"]),
             })
+
+        if not self._has_param("xylem"):
+            # No xylem block: no xylem, and so no vascular tissue at all (the
+            # phloem strands are placed relative to the xylem poles).
+            self.vascular_params["n_vascular_bundles"] = 0
+            self.vascular_params["n_vascular_peak"] = 0
 
     # ------------------------------------------------------------------
     # Vascular tissue
@@ -442,6 +450,8 @@ class MonocotRootAnatomy(RootAnatomy):
 
         for i, poly_slice in enumerate(slices):
             kind = "protoxylem" if i % 2 == 0 else "phloem"
+            if kind == "phloem" and not self.has_primary_phloem:
+                continue                    # no phloem block: the slice stays stele
             cells_in_slice, list_polygons = self._bundle_elements_in_slice(poly_slice, kind)
             self.vascular_cells.extend_cells(cells_in_slice.cells)
             self.vascular_polygons.extend(list_polygons)

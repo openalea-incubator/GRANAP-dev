@@ -25,7 +25,7 @@ from openalea.granap.generate_cell import CellGenerator
 from openalea.granap.cell_class import Cell
 from openalea.granap.cell_manager import CellManager
 from openalea.granap.network_base import AbstractNetwork
-from openalea.granap.input_data import OrganInputData
+from openalea.granap.input_data import OrganInputData, complete_params, organ_block_models, planttype_of
 from openalea.granap.tissue_class import TissueRecipe, retag_tissue
 from openalea.granap.generate_cell_3d import generate_cells_3d as _generate_cells_3d, Cells3DResult
 
@@ -75,6 +75,7 @@ class Organ(AbstractNetwork, ABC):
         self.layer_manager = LayerManager()
         self.randomness = randomness
         self.params: List[Dict[str, Any]] = []
+        self._block_models: Dict[str, type] = {}
         self._base_polygon: Optional[Polygon] = None
         self._layers_polygons: List[LayerPolygon] = []
         self._cells_gdf: Optional[gpd.GeoDataFrame] = None
@@ -680,6 +681,46 @@ class Organ(AbstractNetwork, ABC):
     def _get_param(self, name: str) -> dict:
         """Return the params dict whose 'name' key matches, or an empty dict."""
         return next((p for p in self.params if p["name"] == name), {})
+
+    # ------------------------------------------------------------------
+    # Parameter blocks
+    # ------------------------------------------------------------------
+    # Three kinds of block (see doc/PARAMETER_AUDIT.md):
+    #   tissue   - absent means the tissue is not built  -> _has_param / _block
+    #   setting  - absent means the model defaults        -> _block
+    #   required - absent is an error                     -> _require_param
+    # A present block is always complete (``complete_params``), so its
+    # fields are read as ``block["key"]``.
+
+    def _complete_params(self, organ: str, default_planttype: int) -> None:
+        """Fill the missing fields of every block from this organ's models."""
+        planttype = planttype_of(self.params, default_planttype)
+        self.params = complete_params(self.params, organ, planttype)
+        self._block_models = organ_block_models(organ, planttype)
+
+    def _has_param(self, name: str) -> bool:
+        """Is a block called ``name`` given?"""
+        return any(p["name"] == name for p in self.params)
+
+    def _block(self, name: str) -> dict:
+        """The block ``name``, or its model's defaults when it is absent
+        (an empty dict when the name has no model)."""
+        block = next((p for p in self.params if p["name"] == name), None)
+        if block is not None:
+            return block
+        cls = self._block_models.get(name)
+        return cls().model_dump() if cls is not None else {}
+
+    def _tissue(self, name: str) -> Optional[dict]:
+        """The block of an optional tissue, or None when it is absent (not built)."""
+        return next((p for p in self.params if p["name"] == name), None)
+
+    def _require_param(self, name: str) -> dict:
+        """The block ``name``; raises a clear error when it is absent."""
+        block = next((p for p in self.params if p["name"] == name), None)
+        if block is None:
+            raise ValueError(f"{type(self).__name__} needs a '{name}' parameter block")
+        return block
 
     def add_intercellular_spaces(self):
         """Orchestrate intercellular space and aerenchyma generation."""

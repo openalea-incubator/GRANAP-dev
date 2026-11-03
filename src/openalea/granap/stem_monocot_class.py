@@ -379,9 +379,9 @@ class MonocotStemAnatomy(StemAnatomy):
         seeds underneath it; the bundle's own cells were appended to
         ``self.vascular_cells`` by ``build_bundle``.
         """
-        xylem = self._get_param("xylem")
-        phloem = self._get_param("phloem")
-        cambium = self._get_param("cambium")
+        xylem = self._tissue("xylem")
+        phloem = self._tissue("phloem")
+        cambium = self._tissue("cambium")
         cx0, cy0 = polygon.centroid.x, polygon.centroid.y
         r_pith = np.sqrt(polygon.area / np.pi)
         # The sheath reads the tissue cell size at each of its own cells' positions,

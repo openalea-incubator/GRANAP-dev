@@ -76,8 +76,8 @@ class DicotStemAnatomy(StemAnatomy):
 
     def _secondary_growth(self) -> bool:
         """True when secondary growth is requested."""
-        sec = self._get_param("secondary_growth")
-        return bool(sec.get("value", False)) if sec else False
+        # A switch: no secondary_growth block means no secondary growth.
+        return self._has_param("secondary_growth") and bool(self._block("secondary_growth")["value"])
 
     def _secondary_cambium_radius(self) -> float:
         """Outer radius (mm from the centre) the secondary cambium sits at.
@@ -85,10 +85,10 @@ class DicotStemAnatomy(StemAnatomy):
         The cambium is described by its radius (like the root): ``radius_valley_side``
         for a circle / ellipse / focus_ellipse ring, or the larger of the star's
         peak / valley radii for a ``star`` contour."""
-        sc = self._get_param("secondary_cambium") or {}
-        r = float(sc.get("radius_valley_side", 0.0))
+        sc = self._require_param("secondary_cambium")
+        r = float(sc["radius_valley_side"])
         if sc.get("shape") == "star":
-            r = max(r, float(sc.get("radius_peak_side", 0.0)))
+            r = max(r, float(sc["radius_peak_side"]))
         return r
 
     def _secondary_annulus_thickness(self) -> float:
@@ -103,10 +103,11 @@ class DicotStemAnatomy(StemAnatomy):
         before the base-shape polygon exists."""
         if not self._secondary_growth():
             return 0.0
-        sp = self._get_param("secondary_phloem") or {}
+        sp = self._tissue("secondary_phloem")
         r_prim = float(self.vascular_params["thickness"]) / 2.0
         growth = max(self._secondary_cambium_radius() - r_prim, 0.0)
-        return growth + float(sp.get("height", 0.0)) + self._primary_phloem_thickness()
+        sp_height = float(sp["height"]) if sp is not None else 0.0
+        return growth + sp_height + self._primary_phloem_thickness()
 
     def _primary_phloem_thickness(self) -> float:
         """Radial thickness reserved outside the secondary phloem for the displaced
@@ -115,8 +116,8 @@ class DicotStemAnatomy(StemAnatomy):
         Zero unless ``secondary_phloem.keep_primary`` is set: secondary growth
         crushes the primary phloem, so it is not rendered (nor room reserved for it)
         by default."""
-        sp = self._get_param("secondary_phloem") or {}
-        if not sp.get("keep_primary", False):
+        sp = self._tissue("secondary_phloem")
+        if sp is None or not sp["keep_primary"]:
             return 0.0
         bp = self._get_param("vascular_bundle") or {}
         return float(bp.get("height", 0.0)) * float(bp.get("phloem_fraction", 0.35))
@@ -244,8 +245,10 @@ class DicotStemAnatomy(StemAnatomy):
 
     def _cambium_band_thickness(self, cambium: dict) -> float:
         """Radial thickness of the cambium band = ``n_layers`` cell files."""
-        n = max(int(cambium.get("n_layers", 2)), 1)
-        return n * float(cambium.get("cell_diameter", 0.01))
+        if cambium is None:                       # no cambium block: no band
+            return 0.0
+        n = max(int(cambium["n_layers"]), 1)
+        return n * float(cambium["cell_diameter"])
 
     def _bundle_params(self, spec: dict = None) -> dict:
         """Bundle params with the fascicular cambium gap sized to the ring.
@@ -263,7 +266,7 @@ class DicotStemAnatomy(StemAnatomy):
         if not bp:
             return bp
         if bp.get("has_cambium", True) and bp.get("bundle_type", "collateral") != "concentric":
-            cambium = self._get_param("cambium") or {}
+            cambium = self._tissue("cambium")
             t = self._cambium_band_thickness(cambium)
             h = float(bp.get("height", 0.18)) or 0.18
             bp["cambium_fraction"] = max(float(bp.get("cambium_fraction", 0.08)),
@@ -465,9 +468,9 @@ class DicotStemAnatomy(StemAnatomy):
         ``generate_cells`` clears the pith/cortex seeds underneath it.
         """
         bp = self._bundle_params()
-        xylem = self._get_param("xylem")
-        phloem = self._get_param("phloem")
-        cambium = self._get_param("cambium")
+        xylem = self._tissue("xylem")
+        phloem = self._tissue("phloem")
+        cambium = self._tissue("cambium")
         if not bp:
             return
         if self._secondary_growth():
@@ -495,7 +498,8 @@ class DicotStemAnatomy(StemAnatomy):
                                slot_bp, xylem, phloem, cambium,
                                ground_cell_size=ground,
                                anchor=bundle_cambium_anchor(slot_bp),
-                               fill_cambium=False,
+                               # no cambium block: build_bundle fills the zone with parenchyma
+                               fill_cambium=cambium is None,
                                sheath_outline=self.generate_base_shape(),
                                ground_tissue_name=lambda x, y: self._local_ground_tissue_name(x, y, r_pith))
             self._register_bundle(res)
@@ -521,14 +525,15 @@ class DicotStemAnatomy(StemAnatomy):
 
         # Primary growth: fascicular cambium only (secondary growth branched off
         # earlier into _build_secondary_growth).
-        self._build_cambium(contour, fascicular, conducting, cambium,
-                            secondary=False, sheath=sheath)
+        if cambium is not None:
+            self._build_cambium(contour, fascicular, conducting, cambium,
+                                secondary=False, sheath=sheath)
 
         # Inner (bicollateral) cambium bands sit on their own inner ring, off the main
         # contour.  Lay them with the *same* n_layers-file renderer as the outer
         # cambium - along an inner contour at their mean radius, clipped to the inner
         # zones - so both faces read as the same number of layers.
-        if inner_cambium:
+        if inner_cambium and cambium is not None:
             r_in = float(np.mean([np.hypot(z.centroid.x - cx0, z.centroid.y - cy0)
                                   for z in inner_cambium]))
             # A plain circle through the inner bands; the file loop is clipped to the
@@ -672,13 +677,15 @@ class DicotStemAnatomy(StemAnatomy):
         """
         cx, cy = polygon.centroid.x, polygon.centroid.y
         bp = self._get_param("vascular_bundle")
-        sc = self._get_param("secondary_cambium")
-        sx = self._get_param("secondary_xylem")
-        xylem = self._get_param("xylem")
-        phloem = self._get_param("phloem")
-        cambium = self._get_param("cambium")
+        # The stem's secondary growth is laid out from both blocks (the wedges,
+        # rays and ring come from secondary_xylem), so both are required.
+        sc = self._require_param("secondary_cambium")
+        sx = self._require_param("secondary_xylem")
+        xylem = self._tissue("xylem")
+        phloem = self._tissue("phloem")
+        cambium = self._tissue("cambium")
         n = int(bp.get("n_bundles", 0)) if bp else 0
-        if n <= 0 or not sc or not sx:
+        if n <= 0:
             return
 
         r_prim = self._primary_ring_radius(polygon)
@@ -697,15 +704,15 @@ class DicotStemAnatomy(StemAnatomy):
         # peak/valley star, or a focus_ellipse.  It is not clipped - the stem grows
         # outward to hold it (see _secondary_annulus_thickness).
         secondary_contour = GeometryProcessor.contour_polygon(
-            sc.get("shape", "circle"), cx=cx, cy=cy,
+            sc["shape"], cx=cx, cy=cy,
             radius=float(sc.get("radius_valley_side", r_sec)),
-            ellipse_ratio=float(sc.get("ellipse_ratio", 0.75)),
-            n_branches=int(sc.get("n_peaks", 0)) or n,
+            ellipse_ratio=float(sc["ellipse_ratio"]),
+            n_branches=int(sc["n_peaks"]) or n,
             radius_peak_side=float(sc.get("radius_peak_side", r_sec)),
             radius_valley_side=float(sc.get("radius_valley_side", r_sec)),
-            arc_peak_side=float(sc.get("arc_peak_side", 0.20)),
-            arc_valley_side=float(sc.get("arc_valley_side", 0.10)),
-            profile=sc.get("profile"), exponent=float(sc.get("exponent", 4.0)))
+            arc_peak_side=float(sc["arc_peak_side"]),
+            arc_valley_side=float(sc["arc_valley_side"]),
+            profile=sc.get("profile"), exponent=float(sc["exponent"]))
 
         band_depth = int(sc["n_layers"]) * float(sc["cell_diameter"])
         xylem_boundary = secondary_contour.buffer(-band_depth)
@@ -722,7 +729,7 @@ class DicotStemAnatomy(StemAnatomy):
         # secondary growth is byte-identical (a list of equal values feeds the same
         # arithmetic to the slot-driven helpers).
         prop = float(sx["prop_stele"])
-        flare = np.radians(float(sx.get("flare_angle", 30.0)))
+        flare = np.radians(float(sx["flare_angle"]))
         r_outer_wedge = r_sec * 2.0
         pattern = self._pattern_slots(polygon)
         if pattern is None:
@@ -788,7 +795,7 @@ class DicotStemAnatomy(StemAnatomy):
             cx, cy, r_outer_wedge, r_outer, phis, caps, prop,
             float(sc["cell_diameter"]), mr, r_inner_min=ray_inner_min)
         annual_bands = sg.build_annual_bands(secondary_contour, primary_contour,
-                                             int(sx.get("n_ring", 1)))
+                                             int(sx["n_ring"]))
 
         next_id = self.vascular_cells.next_group_id()
         vessels = []
@@ -948,8 +955,8 @@ class DicotStemAnatomy(StemAnatomy):
         h_pp = self._primary_phloem_thickness()
         if h_pp <= 0.0:
             return
-        sp = self._get_param("secondary_phloem")
-        sp_height = float(sp.get("height", 0.0)) if sp else 0.0
+        sp = self._tissue("secondary_phloem")
+        sp_height = float(sp["height"]) if sp is not None else 0.0
         contour = secondary_contour.buffer(sp_height) if sp_height > 0.0 else secondary_contour
         remnant_bps = [self._primary_tissue_bp(bpk, "phloem", h_pp) for bpk in slot_bps]
         anchors = [-h_pp / 2.0] * len(slot_bps)
@@ -961,8 +968,8 @@ class DicotStemAnatomy(StemAnatomy):
         """Root-style secondary phloem: a band just outside the secondary cambium,
         carved into one tapering trapeze per bundle and split radially into an alive
         (sieve + companion + parenchyma) and a dead (sieve + parenchyma) sub-zone."""
-        sp = self._get_param("secondary_phloem")
-        if not sp:
+        sp = self._tissue("secondary_phloem")
+        if sp is None:
             return
         band = secondary_contour.buffer(float(sp["height"])).difference(secondary_contour)
         if band.is_empty:

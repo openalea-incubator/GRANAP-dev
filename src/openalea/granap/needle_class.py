@@ -16,7 +16,7 @@ from openalea.granap.generate_cell import CellGenerator
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.geometry_collection import GeometryProcessor
 from openalea.granap.shapes import PolygonInterpolator
-from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
+from openalea.granap.input_data import OrganInputData
 from openalea.granap.special_tissues import place_resin_duct, place_stomata, seat_air_spaces
 from openalea.granap.tissue_class import TissueRecipe
 import matplotlib.pyplot as plt
@@ -64,7 +64,7 @@ class NeedleAnatomy(Organ):
             self.params = input_data
         else:
             self.params = OrganInputData.for_needle().to_dict_list()
-        self.params = complete_params(self.params, "needle", planttype_of(self.params, 3))
+        self._complete_params("needle", 3)
 
         self._initialize_params()
         self._initialize_default_layers()
@@ -72,11 +72,11 @@ class NeedleAnatomy(Organ):
     def _initialize_params(self) -> None:
         """Initialize central layers."""
         # 1. Global params
-        self.global_params = next(p for p in self.params if p["name"] == "planttype")
+        self.global_params = self._block("planttype")
         # 2. Central cylinder params
-        self.central_cylinder_params = next(p for p in self.params if p["name"] == "central_cylinder")
+        self.central_cylinder_params = self._require_param("central_cylinder")
         # 3. Transfusion tissue params
-        self.transfusion_params = next(p for p in self.params if p["name"] == "transfusion_tissue")
+        self.transfusion_params = self._require_param("transfusion_tissue")
 
         # 3. Intercellular spaces / aerenchyma - store raw config dicts directly
         self.intercellular_spaces_params = [p for p in self.params if p["name"] == "inter_cellular_spaces"]
@@ -232,8 +232,8 @@ class NeedleAnatomy(Organ):
         tt_diameter = self.transfusion_params["tracheids_diameter"]
         tp_diameter = self.transfusion_params["parenchyma_diameter"]
         parenchyma_diameter = self.central_cylinder_params["cell_diameter"]
-        transfusion_type = self.transfusion_params.get("transfusion_type", False)
-        tt_ratio = self.transfusion_params.get("transfusion_tracheids_ratio", 0.5)
+        transfusion_type = self.transfusion_params["transfusion_type"]
+        tt_ratio = self.transfusion_params["transfusion_tracheids_ratio"]
         p_tt = tt_ratio / (1.0 + tt_ratio) if tt_ratio > 0 else 0.0
 
         i_layer = len(params)
@@ -355,9 +355,9 @@ class NeedleAnatomy(Organ):
         list_ellipses_polygons: List[Polygon] = []
         cells_in_ellipses: List[Cell] = []
 
-        params_xylem   = next(p for p in self.params if p["name"] == "xylem")
-        params_phloem  = next(p for p in self.params if p["name"] == "phloem")
-        params_cambium = next(p for p in self.params if p["name"] == "cambium")
+        params_xylem   = self._require_param("xylem")
+        params_phloem  = self._require_param("phloem")
+        params_cambium = self._require_param("cambium")
         xylem_rows       = params_xylem["n_files"]
         phloem_rows      = params_phloem["n_files"]
         xylem_cell_width = params_xylem["cell_diameter"]

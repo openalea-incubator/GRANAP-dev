@@ -253,6 +253,33 @@ written in the commit.
 Effort: medium (522 call sites, mechanical). Risk: low with the golden and the
 regression tests. This is the step that makes the rest safe.
 
+**Status (2026-11-03).** Items 1 and 2 are done (`BUNDLE_*_DEFAULTS`,
+`complete_params`). Item 3 showed that most remaining literals are not field
+defaults but the behaviour of a **missing block**: building every preset with one
+block removed (118 cases), 106 still built, many from code values (removing the
+monocot root `phloem` block gave 408 phloem cells instead of 10). The rule now is:
+
+| Kind | A missing block means | Blocks |
+|---|---|---|
+| tissue | the tissue is not built | every layer, `xylem`, `phloem`, `cambium` (root; and in stem / leaf bundles, where the zone becomes bundle parenchyma), `vascular_bundle`, `vascular_cylinder`, `aerenchyma`, `inter_cellular_spaces`, `inter_bundle_aerenchyma`, `medullar_rays`, `phellem` / `phellogen` / `phelloderm`, `resin_duct`, `stomata`, `secondary_phloem`, root `secondary_xylem`; `secondary_growth` is a switch: no block = no secondary growth |
+| setting | the model defaults | `planttype`, `base_shape`, `bundle_pattern` |
+| required | a clear error naming the block | `stele`, `pith`; the needle `central_cylinder`, `transfusion_tissue`, `xylem`, `phloem`, `cambium`; `secondary_cambium` when secondary growth is on; stem `secondary_xylem` when secondary growth is on (the stem lays its secondary growth out from it) |
+
+`Organ` reads blocks with `_block` (setting: block or model defaults),
+`_tissue` / `_has_param` (tissue: None / False when absent) and
+`_require_param`; a block it gets is complete, so fields are read as
+`block["key"]`. `test/test_block_rules.py` pins the rule. Of the input files,
+only `test/inputs/root_monocot_simpl_v2.xml` changes: it has no `xylem` and no
+`phloem` tag, so it now has no vascular tissue.
+
+The `randomness` and `Strasburger cells` blocks are read by no code (F7).
+
+What is left of item 3 (about 190 `.get(key, literal)`): reads of internal dicts
+(`vascular_params`, the per-vein specs of the leaf, the medullar-ray dict of
+`secondary_growth.py`), computed defaults (a width that falls back to its
+diameter), and `stem_monocot_class.py` / `leaf_class.py`, whose blocks reach the
+code through lists rather than `_block`. These are handled with steps B and D.
+
 ### B. Shared sub-models (F1)
 
 Add field groups as factories (like `_size_gradient_fields`), used everywhere the

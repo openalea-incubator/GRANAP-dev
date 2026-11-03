@@ -39,7 +39,7 @@ from openalea.granap.organ_class import Organ
 from openalea.granap.layer_class import Layer, LayerPolygon
 from openalea.granap.cell_manager import CellManager
 from openalea.granap.geometry_collection import GeometryProcessor
-from openalea.granap.input_data import OrganInputData, complete_params, planttype_of
+from openalea.granap.input_data import OrganInputData
 from openalea.granap.math_functions import GRADIENT_FUNCTIONS, rescale
 from openalea.granap.special_tissues import consider_as_cell
 
@@ -135,7 +135,7 @@ class StemAnatomy(Organ):
             self.params = input_data
         else:
             self.params = OrganInputData.for_monocot_stem().to_dict_list()
-        self.params = complete_params(self.params, "stem", planttype_of(self.params, 1))
+        self._complete_params("stem", 1)
 
         # Containers for vascular tissue building (populated by _create_vascular_tissue)
         self.vascular_cells: CellManager = CellManager()
@@ -152,7 +152,7 @@ class StemAnatomy(Organ):
     @property
     def planttype(self) -> int:
         """Plant type: 1 = monocot, 2 = dicot."""
-        return int(self.global_params.get("value", 1))
+        return int(self.global_params["value"])
 
     # ------------------------------------------------------------------
     # Parameter parsing
@@ -165,20 +165,20 @@ class StemAnatomy(Organ):
         root ``stele``); it drives the central-region thickness + cell-size
         gradient the same way.
         """
-        self.global_params = self._get_param("planttype")
+        self.global_params = self._block("planttype")
 
-        pith = self._get_param("pith")
+        pith = self._require_param("pith")
         self.vascular_params = {
             "thickness":                pith["thickness"],
             "cell_diameter":            pith["cell_diameter"],
             "cell_diameter_center":     pith.get("cell_diameter_center", pith["cell_diameter"]),
-            "size_gradient_function":   pith.get("size_gradient_function",   "five_pl"),
-            "size_gradient_inflection": pith.get("size_gradient_inflection", 0.5),
-            "size_gradient_steepness":  pith.get("size_gradient_steepness",  3.0),
-            "size_gradient_asymmetry":  pith.get("size_gradient_asymmetry",  1.0),
+            "size_gradient_function":   pith["size_gradient_function"],
+            "size_gradient_inflection": pith["size_gradient_inflection"],
+            "size_gradient_steepness":  pith["size_gradient_steepness"],
+            "size_gradient_asymmetry":  pith["size_gradient_asymmetry"],
         }
         # Hollow / fistular pith: 0 = solid parenchyma; >0 = central medullary cavity.
-        self.cavity_radius = float(pith.get("cavity_radius", 0.0))
+        self.cavity_radius = float(pith["cavity_radius"])
 
         self.intercellular_spaces_params = [p for p in self.params if p["name"] == "inter_cellular_spaces"]
         self.aerenchyma_params = self._get_param("aerenchyma")
@@ -214,17 +214,17 @@ class StemAnatomy(Organ):
     def _create_base_shape(self) -> Polygon:
         # Same shape family as the root (GeometryProcessor.contour_polygon):
         # circle / ellipse / square / rectangle / triangle / star / focus_ellipse.
-        sp_ = self._get_param("base_shape")
+        sp_ = self._block("base_shape")
         return GeometryProcessor.contour_polygon(
-            sp_.get("shape", "circle"),
+            sp_["shape"],
             radius=self._calculate_radius(),
-            width=float(sp_.get("width", 0.0)), height=float(sp_.get("height", 0.0)),
-            n_branches=int(sp_.get("n_peaks", 5)),
-            radius_peak_side=float(sp_.get("radius_peak_side", 0.6)),
-            radius_valley_side=float(sp_.get("radius_valley_side", 0.4)),
-            arc_peak_side=float(sp_.get("arc_peak_side", 0.05)),
-            arc_valley_side=float(sp_.get("arc_valley_side", 0.10)),
-            profile=sp_.get("profile"), exponent=float(sp_.get("exponent", 4.0)),
+            width=float(sp_["width"]), height=float(sp_["height"]),
+            n_branches=int(sp_["n_peaks"]),
+            radius_peak_side=float(sp_["radius_peak_side"]),
+            radius_valley_side=float(sp_["radius_valley_side"]),
+            arc_peak_side=float(sp_["arc_peak_side"]),
+            arc_valley_side=float(sp_["arc_valley_side"]),
+            profile=sp_["profile"], exponent=float(sp_["exponent"]),
         )
 
     def _calculate_radius(self) -> float:
