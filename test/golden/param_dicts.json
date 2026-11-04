@@ -1276,10 +1276,6 @@
    "thickness": 1.1
   },
   {
-   "name": "randomness",
-   "value": 1.0
-  },
-  {
    "name": "central_cylinder",
    "shape": "half_ellipse",
    "cell_diameter": 0.02,

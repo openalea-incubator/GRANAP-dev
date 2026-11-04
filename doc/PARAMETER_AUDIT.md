@@ -221,8 +221,13 @@ computed key.
 Two examples set them (`root/dicot_nettle.py`: `parenchyma_width_sd`;
 `root/gallery_secondary_xylem.py`: `inter_cellular_space_proportion`); those
 lines are removed. Old XML / dict input that still carries these keys is
-unaffected (unknown keys of a plain dict are ignored). Still open: the needle
-`randomness` and `Strasburger cells` blocks, which no code reads.
+unaffected (unknown keys of a plain dict are ignored).
+
+The needle `randomness` block (`RandomnessParams`) and the `Organ.randomness`
+attribute it was meant to set are removed too: nothing read them, cell
+placement randomness comes from the seed only. The `Strasburger cells` block is
+kept as it is (needle work of a colleague): no code reads it, the Strasburger
+cells are sized from the xylem grid.
 
 ### F8. Species examples need many overrides
 

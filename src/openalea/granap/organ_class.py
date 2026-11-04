@@ -62,18 +62,16 @@ class Organ(AbstractNetwork, ABC):
     #: wall_air network nodes.  False for root/stem; leaves override this True.
     PROTECT_AIR_TOPOLOGY: bool = False
 
-    def __init__(self, randomness: float = 1.0, seed: Optional[int] = None):
+    def __init__(self, seed: Optional[int] = None):
         """
         Initialize the anatomy structure.
 
         Args:
-            randomness: Degree of randomness in cell placement (0-3)
             seed:       Optional integer seed for reproducible cell placement.
         """
         AbstractNetwork.__init__(self)
         self.rng = np.random.default_rng(seed)
         self.layer_manager = LayerManager()
-        self.randomness = randomness
         self.params: List[Dict[str, Any]] = []
         self._block_models: Dict[str, type] = {}
         self._base_polygon: Optional[Polygon] = None

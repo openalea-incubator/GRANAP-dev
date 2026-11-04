@@ -726,11 +726,6 @@ class NeedlePlantTypeParams(BaseParams):
     thickness: float = Field(default=1.1, ge=0.00001, title = "Thickness", description = "Thickness of the needle")
 
 
-class RandomnessParams(BaseParams):
-    name      : str   = "randomness"
-    value     : float = Field(default=1.0, ge=0.0, le=3.0, title = "Value", description = "Value of the randomness")
-
-
 class CentralCylinderParams(BaseParams):
     name            : str   = "central_cylinder"
     shape           : str   = "half_ellipse"
@@ -1834,7 +1829,6 @@ class OrganInputData(BaseModel):
         """Return OrganInputData pre-loaded with default needle anatomy parameters."""
         return cls(params=[
             NeedlePlantTypeParams(),
-            RandomnessParams(),
             CentralCylinderParams(),
             TransfusionTissueParams(),
             XylemParams(),
