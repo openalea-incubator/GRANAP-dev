@@ -1,10 +1,8 @@
 """Build a maize-like monocot root from the ``for_root`` preset and plot it.
 
-Configuration model: an organ is configured through its ``OrganInputData`` and
-then **built once** - construction snapshots the params and parses the vascular
-geometry. So all tuning is applied to ``data`` *before* the organ is built, using
-``data.set_value(...)`` for existing entries and ``data.params.append(...)`` for
-new tissue layers.
+Parameters: the values of this sample live in ``example/data/maize.yaml``, ``example/data/maize_b73.yaml``: an organ
+template plus only the values that differ from it, with comments (see
+``OrganInputData.from_file``).  The organ is built once from the loaded data.
 
 Maize (Zea mays) root anatomy
 """
@@ -19,6 +17,9 @@ sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+
+# Parameter files of the species (see doc/PARAMETER_AUDIT.md, step 5).
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 
 SEED = 0
 
@@ -70,67 +71,7 @@ def anatomy_metrics(root: RootAnatomy) -> dict:
 
 
 def main(show=True):
-    maize = OrganInputData.for_root()  # monocot preset (planttype=1)
-
-    # -- Stele size + radial parenchyma (pith) gradient ---------------------
-    maize.set_value("stele", "thickness",            0.245)
-    maize.set_value("stele", "cell_diameter",        0.006)
-    maize.set_value("stele", "cell_diameter_center", 0.014)
-
-    # -- Vasculature: ring of metaxylem vessels + protoxylem (no star) ------
-    maize.set_value("xylem", "xylem_shape",              "default")
-    maize.set_value("xylem", "n_vascular_bundles",       4)      # polyarch metaxylem ring
-    maize.set_value("xylem", "vessel_diameter",          0.056)
-    maize.set_value("xylem", "vessel_diameter_sd",       0.006)
-    maize.set_value("xylem", "n_protoxylem",              9)     # protoxylem poles
-    maize.set_value("xylem", "protoxylem_diameter",      0.016)
-    maize.set_value("xylem", "protoxylem_cluster_width", 0.021)
-    maize.set_value("xylem", "protoxylem_cluster_height", 0.021)
-
-    # -- Phloem bundles (between the xylem poles) ---------------------------
-    maize.set_value("phloem", "sieve_diameter", 0.010)
-    maize.set_value("phloem", "cluster_width",  0.012)
-    maize.set_value("phloem", "cluster_height", 0.012)
-
-    # -- Endodermis / pericycle (stele boundary) ----------------------------
-    maize.set_value("endodermis", "cell_diameter", 0.0096)
-    maize.set_value("endodermis", "cell_width",    0.016)
-    maize.set_value("pericycle", "cell_diameter",  0.0127)
-    maize.set_value("pericycle", "cell_width",     0.0087)
-
-    # -- Cortex layers (inner / main / outer) -------------------------------
-    maize.params.append({
-        "name": "inner_cortex",
-        "cell_diameter": 0.022,
-        "cell_width": 0.026,
-        "n_layers": 1,
-        "shift": 0.5,
-        "order": 3.5,
-    })
-
-    maize.set_value("cortex", "cell_diameter", 0.047)
-    maize.set_value("cortex", "cell_width",    0.046)
-    maize.set_value("cortex", "n_layers",      2)
-
-    maize.params.append({
-        "name": "outer_cortex",
-        "cell_diameter": 0.034,
-        "cell_width": 0.037,
-        "n_layers": 1,
-        "shift": 0.5,
-        "order": 4.5,
-    })
-
-    # -- Exodermis / epidermis ----------------------------------------------
-    maize.set_value("exodermis", "cell_diameter", 0.025)
-    maize.set_value("exodermis", "cell_width",    0.036)
-    maize.set_value("epidermis", "cell_diameter", 0.024)
-    maize.set_value("epidermis", "cell_width",    0.028)
-
-    # -- Intercellular spaces across the cortex tissues ---------------------
-    maize.set_value("inter_cellular_spaces", "smoothness", 0.05)
-    maize.set_value("inter_cellular_spaces", "tissue",
-                   ["inner_cortex", "cortex", "outer_cortex"])
+    maize = OrganInputData.from_file(os.path.join(DATA, "maize.yaml"))
 
     # Build once, after all configuration is in place.
     maize_anatomy = RootAnatomy(maize, seed=SEED)
@@ -141,77 +82,7 @@ def main(show=True):
     maize_anatomy.retag_cells("outer_cortex", "cortex")
 
     # Other anatomy of maize
-    maize_b73 = OrganInputData.for_root()  # monocot preset (planttype=1)
-
-    # -- Stele size + radial parenchyma (pith) gradient ---------------------
-    maize_b73.set_value("stele", "thickness",            0.293)
-    maize_b73.set_value("stele", "cell_diameter",        0.006)
-    maize_b73.set_value("stele", "cell_diameter_center", 0.014)
-
-    # -- Vasculature: ring of metaxylem vessels + protoxylem (no star) ------
-    maize_b73.set_value("xylem", "xylem_shape",              "default")
-    maize_b73.set_value("xylem", "n_vascular_bundles",       6)      # polyarch metaxylem ring
-    maize_b73.set_value("xylem", "vessel_diameter",          0.074)
-    maize_b73.set_value("xylem", "vessel_diameter_sd",       0.0075)
-    maize_b73.set_value("xylem", "n_protoxylem",             11)     # protoxylem poles
-    maize_b73.set_value("xylem", "protoxylem_diameter",      0.016)
-    maize_b73.set_value("xylem", "protoxylem_cluster_width", 0.021)
-    maize_b73.set_value("xylem", "protoxylem_cluster_height", 0.021)
-
-    # -- Phloem bundles (between the xylem poles) ---------------------------
-    maize_b73.set_value("phloem", "sieve_diameter", 0.014)
-    maize_b73.set_value("phloem", "cluster_width",  0.016)
-    maize_b73.set_value("phloem", "cluster_height", 0.03)
-
-    # -- Endodermis / pericycle (stele boundary) ----------------------------
-    maize_b73.set_value("endodermis", "cell_diameter", 0.016)
-    maize_b73.set_value("endodermis", "cell_width",    0.028)
-    maize_b73.set_value("pericycle", "cell_diameter",  0.0139)
-    maize_b73.set_value("pericycle", "cell_width",     0.0127)
-
-    # -- Cortex layers (inner / main / outer) -------------------------------
-    maize_b73.params.append({
-        "name": "inner_cortex",
-        "cell_diameter": 0.027,
-        "cell_width": 0.026,
-        "n_layers": 1,
-        "shift": 0.5,
-        "order": 3.5,
-    })
-
-    maize_b73.set_value("cortex", "cell_diameter", 0.039)
-    maize_b73.set_value("cortex", "cell_width",    0.042)
-    maize_b73.set_value("cortex", "n_layers",      3)
-
-    maize_b73.params.append({
-        "name": "outer_cortex",
-        "cell_diameter": 0.037,
-        "cell_width": 0.042,
-        "n_layers": 1,
-        "shift": 0.5,
-        "order": 4.5,
-    })
-
-    # -- Exodermis / epidermis ----------------------------------------------
-    maize_b73.set_value("exodermis", "cell_diameter", 0.029)
-    maize_b73.set_value("exodermis", "cell_width",    0.027)
-    maize_b73.set_value("epidermis", "cell_diameter", 0.018)
-    maize_b73.set_value("epidermis", "cell_width",    0.031)
-
-    # -- Intercellular spaces across the cortex tissues ---------------------
-    maize_b73.set_value("inter_cellular_spaces", "smoothness", 0.05)
-    maize_b73.set_value("inter_cellular_spaces", "tissue",
-                   ["inner_cortex", "cortex", "outer_cortex"])
-
-    # -- Aerenchyma - lysigenous air spaces across the cortex (B73 only) ----
-    # `tissue` accepts a list: the cortex sub-layers are treated as one
-    # contiguous band (only its innermost ring is preserved). Runs at
-    # generation time, before the inner/outer cortex are retagged to "cortex".
-    maize_b73.set_value("aerenchyma", "tissue",
-                   ["inner_cortex", "cortex", "outer_cortex"])
-    maize_b73.set_value("aerenchyma", "aerenchyma_proportion", 0.31)
-    maize_b73.set_value("aerenchyma", "aerenchyma_type", 1)
-    maize_b73.set_value("aerenchyma", "n_files", 15)
+    maize_b73 = OrganInputData.from_file(os.path.join(DATA, "maize_b73.yaml"))
 
     # Build once, after all configuration is in place.
     maize_b73_anatomy = RootAnatomy(maize_b73, seed=SEED)

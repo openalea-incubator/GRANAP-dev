@@ -1,4 +1,6 @@
+import json
 import math
+import re
 import xml.etree.ElementTree as ET
 import copy
 import warnings
@@ -63,8 +65,9 @@ def _layer_params(clsname: str, name: str, label: str, *, cell_diameter: float,
         title="Number of Layers", description=f"Number of {label} layers"))
     fields["shift"] = (float, Field(default=shift, ge=0.0, le=1.0,
         title="Shift", description=f"Shift of the {label} cells from 0 to 1"))
-    fields["order"] = (int, Field(default=order, ge=0,
-        title="Order", description=f"Order of the {label} cells"))
+    # A sort key: a fractional order puts a layer between two others (e.g. 3.5).
+    fields["order"] = (float, Field(default=order, ge=0,
+        title="Order", description=f"Order of the {label} cells (outer = larger; fractions allowed)"))
     fields["axial_height"] = (Optional[float], Field(default=axial_height, ge=0.00001,
         title="Axial Height", description=f"Out-of-plane (longitudinal) extent of the {label} cells, used by the 3D pipeline. Unset (None) = 2D-only generation."))
     return create_model(clsname, __base__=BaseParams, **fields)
@@ -1295,6 +1298,7 @@ class OrganInputData(BaseModel):
     model_config = {"validate_assignment": True, "arbitrary_types_allowed": True}
 
     params: List[Any]
+    source: Optional[str] = None      # where the values come from (parameter files)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -1379,6 +1383,16 @@ class OrganInputData(BaseModel):
             for p in self.params
         ]
 
+    def _nth(self, name: str, index: int = 0) -> Any:
+        """The ``index``-th param entry named ``name`` (0 = the first); raises a
+        KeyError when there is no such entry."""
+        entries = [p for p in self.params
+                   if (p.get("name") if isinstance(p, dict) else getattr(p, "name", None)) == name]
+        if index >= len(entries):
+            raise KeyError(f"No param {name!r} number {index} ({len(entries)} present). "
+                           f"Available: {', '.join(map(str, self.names()))}")
+        return entries[index]
+
     def _require(self, name: str) -> Any:
         """Return the param entry named ``name`` or raise a KeyError listing the
         available names."""
@@ -1418,15 +1432,16 @@ class OrganInputData(BaseModel):
             f"{type(self).__name__!r} object has no attribute or param named {name!r}"
         )
 
-    def set_value(self, name: str, field: str, value: Any) -> "OrganInputData":
+    def set_value(self, name: str, field: str, value: Any, index: int = 0) -> "OrganInputData":
         """Update one field on a named param entry; returns ``self`` for chaining.
+        ``index`` picks among entries sharing a name (e.g. the vein classes of a leaf).
 
         Model-backed entries validate the value (and the *field name* - an unknown
         field raises with the list of valid fields).  Raw-dict entries (e.g. from
         ``from_xml``) can't be schema-checked, so setting a field that isn't
         already present warns (it's usually a typo) but still applies.
         """
-        entry = self._require(name)
+        entry = self._require(name) if index == 0 else self._nth(name, index)
         if isinstance(entry, BaseModel):
             fields = type(entry).model_fields
             if field not in fields:
@@ -1445,6 +1460,20 @@ class OrganInputData(BaseModel):
                 )
             entry[field] = value          # raw dict - no schema validation
         return self
+
+    def _set_block(self, name: str, index: int, fields: Dict[str, Any]) -> None:
+        """Set several fields of one entry at once, validated together (a model
+        may check one field against another, e.g. ``tissue`` vs ``smoothness``)."""
+        entry = self._nth(name, index)
+        if not isinstance(entry, BaseModel):
+            entry.update(fields)
+            return
+        unknown = set(fields) - set(type(entry).model_fields)
+        if unknown:
+            raise AttributeError(f"{name!r} has no field {sorted(unknown)}. "
+                                 f"Valid fields: {', '.join(type(entry).model_fields)}")
+        new = type(entry).model_validate({**entry.model_dump(), **fields})
+        self.params = [new if p is entry else p for p in self.params]
 
     def set_values(self, name: str, **fields: Any) -> "OrganInputData":
         """Update several fields on one param entry in a single call; returns
@@ -1629,6 +1658,87 @@ class OrganInputData(BaseModel):
         
         return cls(params=params)
 
+
+    # ------------------------------------------------------------------
+    # Parameter files: a template plus the values that differ
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def from_file(cls, path: str) -> "OrganInputData":
+        """An organ from a parameter file (YAML; see ``to_file`` for the format).
+
+        ``template`` names the organ template to start from (a key of
+        ``TEMPLATES``; leave it out to start from no block at all), ``set``
+        changes fields of the template's blocks, ``add`` appends blocks the
+        template does not have and ``remove`` drops blocks (a missing tissue is
+        not built).  A block repeated under one name (the vein classes of a leaf)
+        is addressed as ``name[i]``, ``i`` from 0.  An unknown block or field is
+        an error.
+        """
+        import yaml
+        with open(path) as f:
+            spec = yaml.safe_load(f) or {}
+        unknown = set(spec) - {"template", "source", "set", "add", "remove"}
+        if unknown:
+            raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
+        template = spec.get("template")
+        if template is None:
+            data = cls(params=[])
+        elif template in TEMPLATES:
+            data = getattr(cls, TEMPLATES[template])()
+        else:
+            raise ValueError(f"{path}: unknown template {template!r}; one of {sorted(TEMPLATES)}")
+        data.source = spec.get("source")
+        for name in spec.get("remove") or []:          # remove first, then set, then add
+            data.remove_param(name)
+        for key, fields in (spec.get("set") or {}).items():
+            name, index = _block_key(key)
+            data._set_block(name, index, fields)
+        for block in spec.get("add") or []:
+            data.params.append(dict(block))
+        return data
+
+    def to_file(self, path: str, template: Optional[str] = None,
+                source: Optional[str] = None) -> None:
+        """Write this organ as a parameter file: only what differs from ``template``
+        (a key of ``TEMPLATES``; None = every block under ``add``).  ``source``
+        defaults to ``self.source``.  ``from_file`` reads it back."""
+        import yaml
+        base = (getattr(OrganInputData, TEMPLATES[template])().to_dict_list()
+                if template is not None else [])
+        mine = self.to_dict_list()
+        spec: Dict[str, Any] = {"template": template,
+                                "source": source if source is not None else self.source}
+        def count(blocks):
+            out: Dict[str, int] = {}
+            for b in blocks:
+                out[b["name"]] = out.get(b["name"], 0) + 1
+            return out
+        n_base, n_mine = count(base), count(mine)
+        # A name whose block count differs from the template (more or fewer vein
+        # classes, ...) cannot be patched block by block: remove it and add all.
+        replaced = {n for n in n_base if n_mine.get(n, 0) not in (0, n_base[n])}
+        removed = sorted(n for n in n_base if n_mine.get(n, 0) == 0 or n in replaced)
+        ref_blocks = _keyed_blocks([b for b in base if b["name"] not in replaced])
+        changed: Dict[str, Any] = {}
+        added: List[Dict[str, Any]] = []
+        for key, block in _keyed_blocks(mine).items():
+            ref = ref_blocks.get(key)
+            if ref is None:
+                added.append(_plain(block))
+                continue
+            diff = {k: _plain(v) for k, v in block.items()
+                    if k != "name" and _plain(v) != _plain(ref.get(k))}
+            if diff:
+                changed[key] = diff
+        if changed:
+            spec["set"] = changed
+        if added:
+            spec["add"] = added
+        if removed:
+            spec["remove"] = removed
+        with open(path, "w") as f:
+            yaml.safe_dump(spec, f, sort_keys=False, default_flow_style=None, width=100)
 
     @classmethod
     def for_root(cls) -> "OrganInputData":
@@ -2082,3 +2192,46 @@ def primary_fields(organ: Tuple[str, int], name: str, block: Any) -> set:
     if "order" in values:                   # a layer: its cell diameter is primary
         fields.add("cell_diameter")
     return fields
+
+
+# ===========================================================================
+# Parameter files
+# ===========================================================================
+
+# The organ templates a parameter file can start from: file name -> preset.
+TEMPLATES: Dict[str, str] = {
+    "root_monocot": "for_root",
+    "root_dicot": "for_dicot_root",
+    "root_woody": "for_woody_dicot",
+    "root_dicot_secondary": "for_dicot_secondary",
+    "stem_monocot": "for_monocot_stem",
+    "stem_dicot": "for_dicot_stem",
+    "stem_dicot_continuous": "for_dicot_stem_continuous",
+    "leaf_monocot": "for_monocot_leaf",
+    "leaf_dicot": "for_dicot_leaf",
+    "needle": "for_needle",
+}
+
+
+def _block_key(key: str) -> Tuple[str, int]:
+    """``"name"`` -> ("name", 0); ``"name[2]"`` -> ("name", 2)."""
+    m = re.fullmatch(r"(.+?)\[(\d+)\]", key)
+    return (m.group(1), int(m.group(2))) if m else (key, 0)
+
+
+def _keyed_blocks(blocks: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Blocks by file key: the name, or ``name[i]`` from the second of a name on."""
+    out: Dict[str, Dict[str, Any]] = {}
+    seen: Dict[str, int] = {}
+    for b in blocks:
+        i = seen.get(b["name"], 0)
+        seen[b["name"]] = i + 1
+        out[b["name"] if i == 0 else f"{b['name']}[{i}]"] = b
+    return out
+
+
+def _plain(value: Any) -> Any:
+    """A value as YAML can write it (tuples -> lists, models -> dicts)."""
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    return json.loads(json.dumps(value, default=lambda o: o.model_dump() if isinstance(o, BaseModel) else list(o)))

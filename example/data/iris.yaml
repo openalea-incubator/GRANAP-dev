@@ -1,0 +1,56 @@
+template: root_monocot
+source: values from example/root/monocot_iris.py  # TODO: the measurement reference
+set:
+  # Stele size + radial parenchyma (pith) gradient
+  stele:
+    thickness: 0.7
+    cell_diameter: 0.009
+    cell_diameter_center: 0.022
+  # Vasculature: ARCH mode
+  xylem:
+    vessel_diameter: 0.11  # metaxylem size
+    vessel_diameter_min: 0.08  # smallest metaxylem allowed
+    gradient_inflection: 0.5
+    gradient_steepness: 2.0
+    n_vascular_peak: 19
+    ellipse_max_aspect: 1.6  # elongate metaxylem where they don't fit
+    protoxylem_diameter: 0.03
+    protoxylem_diameter_min: 0.01
+    protoxylem_band_depth: 0.08  # outer 0.08 = protoxylem + phloem
+    protoxylem_pole_width_inner: 0.07  # pole width near metaxylem
+    protoxylem_pole_width_outer: 0.02  # pole width near pericycle
+    xylem_shape: arch
+    n_metaxylem: 15  # exactly 15 metaxylem
+    outer_radius: 0.35  # poles reach the pericycle
+  # Phloem in the valleys between the poles
+  phloem:
+    sieve_diameter: 0.015
+    cluster_width: 0.045
+    cluster_height: 0.04
+  # Intercellular spaces across the cortex tissues
+  inter_cellular_spaces:
+    tissue: [inner_cortex, cortex, outer_cortex]
+    smoothness: 0.05
+  # Exodermis / epidermis
+  epidermis:
+    cell_diameter: 0.016
+    cell_width: 0.027
+  exodermis:
+    cell_diameter: 0.036
+    n_layers: 3
+  # Cortex layers (inner / main / outer)
+  cortex:
+    cell_diameter: 0.0392
+    cell_width: 0.0392
+    n_layers: 25
+  # Endodermis / pericycle (stele boundary)
+  endodermis:
+    cell_diameter: 0.019
+    cell_width: 0.019
+  pericycle:
+    cell_diameter: 0.039
+    cell_width: 0.02
+add:
+  # Cortex layers (inner / main / outer)
+  - {name: inner_cortex, cell_diameter: 0.022, cell_width: 0.026, n_layers: 1, order: 3.5, shift: 0.5}
+  - {name: outer_cortex, cell_diameter: 0.03, cell_width: 0.025, n_layers: 3, order: 4.5, shift: 0.5}

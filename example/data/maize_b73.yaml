@@ -1,0 +1,54 @@
+template: root_monocot
+source: values from example/root/monocot_maize.py  # TODO: the measurement reference
+set:
+  # Stele size + radial parenchyma (pith) gradient
+  stele:
+    thickness: 0.293
+    cell_diameter: 0.006
+    cell_diameter_center: 0.014
+  # Vasculature: ring of metaxylem vessels + protoxylem (no star)
+  xylem:
+    vessel_diameter: 0.074
+    vessel_diameter_sd: 0.0075
+    protoxylem_diameter: 0.016
+    protoxylem_cluster_width: 0.021
+    protoxylem_cluster_height: 0.021
+    n_vascular_bundles: 6  # polyarch metaxylem ring
+    n_protoxylem: 11  # protoxylem poles
+  # Phloem bundles (between the xylem poles)
+  phloem:
+    sieve_diameter: 0.014
+    cluster_width: 0.016
+    cluster_height: 0.03
+  # Intercellular spaces across the cortex tissues
+  inter_cellular_spaces:
+    tissue: [inner_cortex, cortex, outer_cortex]
+    smoothness: 0.05
+  # Aerenchyma - lysigenous air spaces across the cortex (B73 only)
+  aerenchyma:
+    tissue: [inner_cortex, cortex, outer_cortex]
+    aerenchyma_proportion: 0.31
+    n_files: 15
+  # Exodermis / epidermis
+  epidermis:
+    cell_diameter: 0.018
+    cell_width: 0.031
+  exodermis:
+    cell_diameter: 0.029
+    cell_width: 0.027
+  # Cortex layers (inner / main / outer)
+  cortex:
+    cell_diameter: 0.039
+    cell_width: 0.042
+    n_layers: 3
+  # Endodermis / pericycle (stele boundary)
+  endodermis:
+    cell_diameter: 0.016
+    cell_width: 0.028
+  pericycle:
+    cell_diameter: 0.0139
+    cell_width: 0.0127
+add:
+  # Cortex layers (inner / main / outer)
+  - {name: inner_cortex, cell_diameter: 0.027, cell_width: 0.026, n_layers: 1, order: 3.5, shift: 0.5}
+  - {name: outer_cortex, cell_diameter: 0.037, cell_width: 0.042, n_layers: 1, order: 4.5, shift: 0.5}

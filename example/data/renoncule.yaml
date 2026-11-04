@@ -1,0 +1,58 @@
+template: root_dicot
+source: values from example/root/dicot_renoncule.py  # TODO: the measurement reference
+set:
+  # Stele size + radial parenchyma gradient
+  stele:
+    thickness: 0.31
+    cell_diameter: 0.01
+  # Star xylem (n arms, radial extent, vessel size gradient)
+  xylem:
+    n_vascular_peak: 6
+    radius_valley_side: 0.05
+    radius_peak_side: 0.155
+    arc_peak_side: 0.01
+    arc_valley_side: 0.015
+    vessel_diameter: 0.03
+    vessel_diameter_min: 0.01
+    gradient_inflection: 0.35714285714285715  # 0.05 / 0.14
+    gradient_steepness: 3.0
+  # Primary phloem (between the star arms, near the cambium)
+  phloem:
+    sieve_diameter: 0.007
+    cluster_width: 0.03
+    relative_distance: 0.1
+  # Primary cambium ring (valleys first, maturing outward)
+  cambium:
+    cell_diameter: 0.005
+    cell_width: 0.01
+    visible_distance: 0.1
+    radius_valley_side: 0.051
+    radius_peak_side: 0.14
+    arc_peak_side: 0.026
+    arc_valley_side: 0.036
+  # Intercellular spaces across the cortex tissues
+  inter_cellular_spaces:
+    tissue: [inner_cortex, cortex, outer_cortex]
+    smoothness: 0.05
+  # Exodermis / epidermis
+  epidermis:
+    cell_diameter: 0.018
+    cell_width: 0.047
+  exodermis:
+    cell_diameter: 0.023
+    cell_width: 0.05
+  # Cortex layers (inner / main / outer)
+  cortex:
+    cell_diameter: 0.17
+    cell_width: 0.1
+    n_layers: 13
+  # Endodermis / pericycle
+  endodermis:
+    cell_width: 0.028
+  pericycle:
+    cell_diameter: 0.04
+    cell_width: 0.025
+add:
+  # Cortex layers (inner / main / outer)
+  - {name: inner_cortex, cell_diameter: 0.065, cell_width: 0.05, n_layers: 1, order: 3.5, shift: 0.5}
+  - {name: outer_cortex, cell_diameter: 0.066, cell_width: 0.11, n_layers: 5, order: 4.5, shift: 0.5}

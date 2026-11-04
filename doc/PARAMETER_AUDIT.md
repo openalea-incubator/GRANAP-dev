@@ -360,6 +360,28 @@ by one file per species (YAML or JSON, with the reference of the measurement),
 holding only the values that differ from the organ preset. The examples then
 become a few lines. Remove the overrides that equal the default.
 
+**Status (2026-11-04).** Done as parameter files rather than presets: a species
+or sample is a measurement (one cultivar, root type, stage, condition), not a
+template, so it lives in a file next to its data, not in the package code.
+
+- `OrganInputData.from_file(path)` / `to_file(path, template, source)`, YAML:
+  `template` (a key of `TEMPLATES`, e.g. `root_monocot`), `source`, `set`
+  (fields that differ, per block; a repeated block is `name[i]`), `add` (blocks
+  the template lacks), `remove` (tissues left out). Unknown keys, templates,
+  blocks or fields are errors; a block's fields are validated together.
+- `example/data/`: maize, maize_b73, wheat, wheat_watde, iris, tomato,
+  tomato_secondary_1 / _2, oak, nettle, renoncule. Generated from the examples,
+  with their comments; each builds the same cells as the example code did. The
+  `source` lines say where the values come from and still need the measurement
+  reference.
+- The seven root examples load their file instead of about 800 lines of
+  `set_value` calls.
+- Kept as code: the buttercup stem (its values are derived from the
+  measurements in the script) and the leaves (vein positions are drawn or
+  computed).
+- Layer `order` is a float (fractional orders put a layer between two others,
+  as the maize and nettle examples do).
+
 ### F. Small cleanups (F7, F5)
 
 Remove the 5 unused fields after checking each one; rename

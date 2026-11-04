@@ -1,0 +1,79 @@
+template: root_dicot_secondary
+source: values from example/root/dicot_tomato.py  # TODO: the measurement reference
+set:
+  # Stele size + radial parenchyma gradient
+  stele:
+    thickness: 0.61
+    cell_diameter: 0.01
+    cell_diameter_center: 0.01
+  # Star xylem (n arms, radial extent, vessel size gradient)
+  xylem:
+    n_vascular_peak: 2
+    radius_valley_side: 0.01
+    radius_peak_side: 0.04
+    arc_peak_side: 0.008
+    arc_valley_side: 0.02
+    vessel_diameter: 0.018
+    vessel_diameter_min: 0.009
+    gradient_inflection: 0.5
+    allow_ellipse: true
+  # Primary cambium ring (valleys first, maturing outward)
+  cambium:
+    cell_diameter: 0.005
+    cell_width: 0.01
+    radius_valley_side: 0.01
+    radius_peak_side: 0.04
+    arc_peak_side: 0.008
+    arc_valley_side: 0.02
+  # Secondary xylem
+  secondary_xylem:
+    prop_stele: 1.0
+    cell_diameter: 0.008
+    cell_width: 0.006
+    vessel_diameter: 0.06
+    gradient_function: uniform
+    allow_ellipse: true
+    prop_vessel_ring: 0.35
+  # Secondary cambium ring
+  secondary_cambium:
+    cell_diameter: 0.005
+    cell_width: 0.01
+    n_layers: 3
+    radius_valley_side: 0.235
+    radius_peak_side: 0.235
+  # No primary phloem for this variant
+  secondary_phloem:
+    height: 0.06
+    shape: band
+    alive_distance: 0.06
+    sieve_diameter: 0.01
+    sieve_diameter_min: 0.01
+    prop_sieve: 0.1
+    companion_diameter: 0.005
+    companion_width: 0.003
+    parenchyma_diameter: 0.008
+    parenchyma_width: 0.008
+  # Intercellular spaces across the cortex tissues
+  inter_cellular_spaces:
+    tissue: [inner_cortex, cortex, outer_cortex]
+    smoothness: 0.05
+  # Exodermis / epidermis
+  epidermis:
+    cell_diameter: 0.021
+    cell_width: 0.046
+  # Cortex layers (inner / main / outer)
+  cortex:
+    cell_diameter: 0.052
+    cell_width: 0.057
+    n_layers: 2
+  # Endodermis / pericycle
+  endodermis:
+    cell_diameter: 0.015
+    cell_width: 0.038
+  pericycle:
+    cell_width: 0.012
+add:
+  # Cortex layers (inner / main / outer)
+  - {name: inner_cortex, cell_diameter: 0.02, cell_width: 0.045, n_layers: 2, order: 3.5, shift: 0.5}
+  - {name: outer_cortex, cell_diameter: 0.024, cell_width: 0.035, n_layers: 2, order: 4.5, shift: 0.5}
+remove: [phloem]
