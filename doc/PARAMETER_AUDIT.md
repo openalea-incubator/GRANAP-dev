@@ -334,6 +334,17 @@ phloems, 2 aerenchymas, 3 cambia): one class, defaults given by the preset.
    removal; fields with a large effect must be primary. This also answers a
    research question (which anatomical traits drive kr, in 2D and in 3D).
 
+**Status (2026-11-04).** Item 1 is done: `PRIMARY_FIELDS` in `input_data.py`
+holds the hand-picked list per organ (monocot / dicot root, monocot / dicot
+stem, monocot / dicot leaf, needle), and every layer block has its
+`cell_diameter` primary on top. Aerenchyma (`aerenchyma_proportion`) and
+intercellular spaces (`smoothness`, no longer a rendering knob) are primary
+wherever the block exists. `OrganInputData.describe()` shows these by default
+and hides the secondary-growth blocks while secondary growth is off: 12 to 19
+fields per preset instead of 57 to 190. It is a label only; no value or result
+changes. The class-level `_field_tier` stays for `describe_params` on a single
+block. Items 2 and 3 are open.
+
 ### D. Names (F5)
 
 One name per concept (`n_*` for counts, `*_relative_distance`, `*_diameter`).

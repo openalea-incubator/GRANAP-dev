@@ -1195,7 +1195,7 @@ RENDERING_KNOBS: set = {
     "packing_strategy", "first_vessel_shift", "n_candidates", "xylem_file_jitter",
     "allow_ellipse", "ellipse_max_aspect", "enforce_gradient_min",
     "gradient_function", "gradient_steepness", "gradient_asymmetry", "gradient_inflection",
-    "smoothness", "edge_radius",
+    "edge_radius",
     "size_gradient_function", "size_gradient_inflection",
     "size_gradient_steepness", "size_gradient_asymmetry", "first_vessel_shift",
 }
@@ -1228,13 +1228,21 @@ def _field_tier(cls: str, field: str) -> str:
     return "advanced"
 
 
+def _tier_of(cls: str, field: str, primary: Optional[set]) -> str:
+    """Tier of a field: from the organ's ``primary`` set when given (see
+    ``PRIMARY_FIELDS``), else the class-level rule of :func:`_field_tier`."""
+    if primary is None:
+        return _field_tier(cls, field)
+    return "primary" if field in primary else "advanced"
+
+
 def _field_kind(field: str) -> str:
     """'rendering' for algorithm-tuning knobs, else 'anatomy'."""
     return "rendering" if field in RENDERING_KNOBS else "anatomy"
 
 
 def describe_params(model, *, tier: Optional[str] = None, active_only: bool = False,
-                    hide_rendering: bool = False) -> str:
+                    hide_rendering: bool = False, primary: Optional[set] = None) -> str:
     """A grouped, human-readable view of a param model's fields - the antidote to a
     72-field flat wall.  ``tier='primary'`` shows only the primary knobs; ``active_only``
     hides fields whose mode gate is off for the current values; ``hide_rendering`` drops
@@ -1251,7 +1259,7 @@ def describe_params(model, *, tier: Optional[str] = None, active_only: bool = Fa
     for field in fields_all:
         m = reg.get(field) if reg else None
         group = m["group"] if m else "params"
-        ftier = _field_tier(cls, field)
+        ftier = _tier_of(cls, field, primary)
         if tier and ftier != tier:
             continue
         if active_only and m and not _field_is_active(m, values):
@@ -1265,7 +1273,7 @@ def describe_params(model, *, tier: Optional[str] = None, active_only: bool = Fa
     for group in group_order:
         lines.append(f"  [{group}]")
         for field in by_group[group]:
-            star = "*" if _field_tier(cls, field) == "primary" else " "
+            star = "*" if _tier_of(cls, field, primary) == "primary" else " "
             kind = "~" if _field_kind(field) == "rendering" else " "
             lines.append(f"   {star}{kind} {field} = {values.get(field)!r}")
     return "\n".join(lines)
@@ -1308,10 +1316,17 @@ class OrganInputData(BaseModel):
         **primary** knobs that are **active** for the current modes - the handful a user
         actually decides - instead of the full flat surface.  Pass ``tier=None`` for all
         tiers, ``hide_rendering=True`` to drop algorithm-tuning knobs."""
+        dicts = self.to_dict_list()
+        organ = organ_of(dicts)
+        growth = any(d.get("name") == "secondary_growth" and d.get("value") for d in dicts)
         out = []
         for p in self.params:
             name = p.get("name") if isinstance(p, dict) else getattr(p, "name", "?")
-            body = describe_params(p, tier=tier, active_only=active_only, hide_rendering=hide_rendering)
+            if active_only and not growth and name in SECONDARY_BLOCKS:
+                continue                    # secondary growth is off: these blocks do nothing
+            primary = primary_fields(organ, name, p) if organ else None
+            body = describe_params(p, tier=tier, active_only=active_only,
+                                   hide_rendering=hide_rendering, primary=primary)
             # keep only blocks that still have at least one field after filtering
             if body.count("\n") >= 1:
                 out.append(f"# {name}\n{body}")
@@ -1898,7 +1913,9 @@ _ORGAN_PRESETS: Dict[Tuple[str, int], Tuple[str, ...]] = {
     ("root", 2): ("for_dicot_root", "for_woody_dicot", "for_dicot_secondary"),
     ("stem", 1): ("for_monocot_stem",),
     ("stem", 2): ("for_dicot_stem", "for_dicot_stem_continuous"),
-    ("leaf", 1): ("for_monocot_leaf",),
+    # the monocot leaf also takes the dicot leaf models for blocks it does not carry
+    # (e.g. inter_cellular_spaces); its own models come first
+    ("leaf", 1): ("for_monocot_leaf", "for_dicot_leaf"),
     ("leaf", 2): ("for_dicot_leaf",),
     ("needle", 3): ("for_needle",),
 }
@@ -1953,3 +1970,115 @@ def planttype_of(params: List[Dict[str, Any]], default: int) -> int:
     """The ``value`` of the planttype block, or ``default``."""
     pt = next((p for p in params if p.get("name") == "planttype"), {})
     return int(pt.get("value", default))
+
+
+# ===========================================================================
+# Primary parameters per organ
+# ===========================================================================
+# The fields to look at first to describe an organ (``describe()`` shows only
+# these by default).  A label only: every other field keeps its default and can
+# still be set.  On top of these lists, every layer block (a block with an
+# ``order``) has its ``cell_diameter`` primary.
+
+PRIMARY_FIELDS: Dict[Tuple[str, int], Dict[str, Tuple[str, ...]]] = {
+    ("root", 1): {
+        "stele": ("thickness", "cell_diameter"),
+        "xylem": ("n_vascular_bundles", "vessel_diameter", "n_protoxylem", "protoxylem_diameter"),
+        "phloem": ("sieve_diameter",),
+        "cortex": ("n_layers",),
+        "aerenchyma": ("aerenchyma_proportion",),
+        "inter_cellular_spaces": ("smoothness",),
+    },
+    ("root", 2): {
+        "stele": ("thickness", "cell_diameter"),
+        "xylem": ("n_vascular_peak", "radius_peak_side", "vessel_diameter"),
+        "phloem": ("sieve_diameter",),
+        "cambium": ("n_layers",),
+        "secondary_growth": ("value",),
+        "secondary_cambium": ("radius_valley_side",),
+        "secondary_xylem": ("vessel_diameter",),
+        "secondary_phloem": ("height",),
+        "medullar_rays": ("n_medullar",),
+        "cortex": ("n_layers",),
+        "aerenchyma": ("aerenchyma_proportion",),
+        "inter_cellular_spaces": ("smoothness",),
+    },
+    ("stem", 1): {
+        "pith": ("thickness", "cell_diameter", "cavity_radius"),
+        "vascular_bundle": ("n_bundles", "width", "height", "placement", "n_metaxylem"),
+        "xylem": ("vessel_diameter",),
+        "phloem": ("sieve_diameter",),
+        "sclerenchyma": ("n_layers",),
+        "cortex": ("n_layers",),
+        "aerenchyma": ("aerenchyma_proportion",),
+        "inter_cellular_spaces": ("smoothness",),
+    },
+    ("stem", 2): {
+        "pith": ("thickness", "cell_diameter"),
+        "vascular_bundle": ("n_bundles", "width", "height", "bundle_type"),
+        "xylem": ("vessel_diameter",),
+        "phloem": ("sieve_diameter",),
+        "cambium": ("n_layers",),
+        "secondary_growth": ("value",),
+        "secondary_cambium": ("radius_valley_side",),
+        "secondary_xylem": ("vessel_diameter",),
+        "secondary_phloem": ("height",),
+        "medullar_rays": ("n_medullar",),
+        "cortex": ("n_layers",),
+        "aerenchyma": ("aerenchyma_proportion",),
+        "inter_cellular_spaces": ("smoothness",),
+    },
+    ("leaf", 1): {
+        "planttype": ("width", "thickness"),
+        "mesophyll": ("cell_diameter",),
+        "vascular_bundle": ("n_bundles", "width", "height"),
+        "xylem": ("vessel_diameter",),
+        "phloem": ("sieve_diameter",),
+        "inter_bundle_aerenchyma": ("width",),
+        "inter_cellular_spaces": ("smoothness",),
+        "stomata": ("n_adaxial", "n_abaxial"),
+    },
+    ("leaf", 2): {
+        "planttype": ("width", "thickness"),
+        "palisade": ("cell_diameter", "n_layers"),
+        "spongy": ("cell_diameter",),
+        "vascular_bundle": ("n_bundles", "width", "height"),
+        "xylem": ("vessel_diameter",),
+        "phloem": ("sieve_diameter",),
+        "inter_cellular_spaces": ("smoothness",),
+        "stomata": ("n_adaxial", "n_abaxial"),
+    },
+    ("needle", 3): {
+        "planttype": ("width", "thickness"),
+        "central_cylinder": ("layer_thickness", "layer_length", "vascular_width", "vascular_height"),
+        "xylem": ("n_files", "cell_diameter"),
+        "phloem": ("n_files",),
+        "transfusion_tissue": ("n_layers",),
+        "resin_duct": ("n_files", "diameter"),
+        "mesophyll": ("n_layers",),
+        "aerenchyma": ("aerenchyma_proportion",),
+        "inter_cellular_spaces": ("smoothness",),
+    },
+}
+
+# Blocks that only act under secondary growth (hidden by describe() when it is off).
+SECONDARY_BLOCKS = ("secondary_cambium", "secondary_xylem", "secondary_phloem", "medullar_rays")
+
+
+def organ_of(params: List[Dict[str, Any]]) -> Optional[Tuple[str, int]]:
+    """``(organ, planttype)`` from the planttype block, or None when it does not say."""
+    pt = next((p for p in params if p.get("name") == "planttype"), None)
+    if pt is None:
+        return None
+    value = int(pt.get("value", 1))
+    organ = pt.get("organ") or ("needle" if value == 3 else "root")
+    return (organ, value) if (organ, value) in PRIMARY_FIELDS else None
+
+
+def primary_fields(organ: Tuple[str, int], name: str, block: Any) -> set:
+    """The primary fields of the block ``name`` of ``organ`` (see ``PRIMARY_FIELDS``)."""
+    fields = set(PRIMARY_FIELDS[organ].get(name, ()))
+    values = block.model_dump() if isinstance(block, BaseModel) else dict(block)
+    if "order" in values:                   # a layer: its cell diameter is primary
+        fields.add("cell_diameter")
+    return fields

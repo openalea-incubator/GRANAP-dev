@@ -97,9 +97,11 @@ def test_organ_describe_is_curated_not_the_full_wall():
 
 def test_rendering_knobs_are_classified_and_advanced():
     """The algorithm-tuning knobs are tagged 'rendering' and never primary."""
-    for k in ("packing_strategy", "xylem_file_jitter", "first_vessel_shift", "smoothness"):
+    for k in ("packing_strategy", "xylem_file_jitter", "first_vessel_shift"):
         assert k in RENDERING_KNOBS
         assert _field_kind(k) == "rendering"
+    # the intercellular-space smoothness sets the size of the air spaces: anatomy
+    assert _field_kind("smoothness") == "anatomy"
     # and hide_rendering actually removes them from a bundle view
     b = VascularBundleParams(xylem_layout="files")
     shown = describe_params(b, hide_rendering=True)
@@ -145,3 +147,40 @@ def test_explicit_flat_kwarg_wins_over_group_block():
     G = BUNDLE_GROUP_MODELS
     b = VascularBundleParams(envelope=G["envelope"](width=0.5), width=0.9)
     assert b.width == 0.9
+
+
+# ---------------------------------------------------------------------------
+# Primary parameters per organ (PRIMARY_FIELDS)
+# ---------------------------------------------------------------------------
+
+def test_every_primary_field_exists_in_its_organ_models():
+    from openalea.granap.input_data import PRIMARY_FIELDS, organ_block_models
+    for organ, blocks in PRIMARY_FIELDS.items():
+        models = organ_block_models(*organ)
+        for name, fields in blocks.items():
+            assert name in models, f"{organ}: no '{name}' block"
+            missing = set(fields) - set(models[name].model_fields)
+            assert not missing, f"{organ} {name}: unknown fields {missing}"
+
+
+def test_describe_shows_a_short_primary_list_per_organ():
+    from openalea.granap.input_data import _preset_names
+    for preset in _preset_names():
+        if preset == "for_layer":
+            continue
+        shown = getattr(OrganInputData, preset)().describe().count(" = ")
+        assert 10 <= shown <= 20, f"{preset}: {shown} primary fields"
+
+
+def test_every_layer_has_its_cell_diameter_primary():
+    text = OrganInputData.for_root().describe()
+    for layer in ("epidermis", "exodermis", "cortex", "endodermis", "pericycle"):
+        block = text.split(f"# {layer}\n")[1].split("\n\n")[0]
+        assert "cell_diameter" in block
+
+
+def test_secondary_blocks_are_hidden_while_secondary_growth_is_off():
+    data = OrganInputData.for_dicot_root()
+    assert "# secondary_xylem" not in data.describe()
+    data.set_value("secondary_growth", "value", True)
+    assert "# secondary_xylem" in data.describe()
