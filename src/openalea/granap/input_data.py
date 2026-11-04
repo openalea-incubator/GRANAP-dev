@@ -1585,7 +1585,7 @@ class OrganInputData(BaseModel):
             },
             "xylem": {
                 "cell_diameter": "protoxylem_diameter",
-                "max_size":      "cell_diameter",
+                "max_size":      "vessel_diameter",
                 "n_files":       "n_vascular_bundles",
             },
             "aerenchyma": {
@@ -1623,21 +1623,6 @@ class OrganInputData(BaseModel):
                     param_dict["n_protoxylem"] = max(0, int(math.ceil(float(ratio) * float(n_meta))) - 1)
             raw[child.tag] = param_dict
             ordered_tags.append(child.tag)
-
-        # --- Cross-tag merges ------------------------------------------------
-        # Old GRANAR XML splits stele geometry (<stele>) and vascular element
-        # parameters (<xylem>) into separate tags.  The new SteleParams
-        # consolidates both.  Map <xylem> attributes into the stele dict.
-        _XYLEM_TO_STELE: Dict[str, str] = {
-            "cell_diameter":      "xylem_diameter",
-            "n_vascular_bundles": "n_vascular_bundles",
-            "n_protoxylem":       "n_protoxylem",
-        }
-        if "stele" in raw and "xylem" in raw:
-            xylem_raw = raw["xylem"]
-            for xylem_key, stele_key in _XYLEM_TO_STELE.items():
-                if xylem_key in xylem_raw and stele_key not in raw["stele"]:
-                    raw["stele"][stele_key] = xylem_raw[xylem_key]
 
         # --- Pass 2: apply Pydantic defaults and emit warnings ---------------
         import warnings

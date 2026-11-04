@@ -24,6 +24,19 @@ def test_root_from_xml_has_expected_vasculature():
     assert n_airspace == 0
 
 
+def test_xml_max_size_sets_the_metaxylem_diameter(tmp_path):
+    """GRANAR's xylem max_size is the metaxylem diameter (it used to be dropped)."""
+    with open("inputs/root_monocot_simpl.xml") as f:
+        text = f.read().replace('max_size="0.06"', 'max_size="0.09"')
+    path = tmp_path / "root.xml"
+    path.write_text(text)
+    blocks = {p["name"]: p for p in OrganInputData.from_xml(str(path)).to_dict_list()}
+    assert blocks["xylem"]["vessel_diameter"] == 0.09
+    assert blocks["xylem"]["protoxylem_diameter"] == 0.01
+    assert "cell_diameter" not in blocks["xylem"]
+    assert "xylem_diameter" not in blocks["stele"]
+
+
 def test_needle_from_param_list_builds():
     """A needle built from a raw param list constructs and produces cells."""
     from inputs.param_pinus import params_pinaster
