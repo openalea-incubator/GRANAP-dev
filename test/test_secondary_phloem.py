@@ -13,13 +13,14 @@ sys.path.append(os.path.abspath('..'))
 from shapely.geometry import Point
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 
 
 SEED = 0
 
 
 def make_root(**phloem_overrides) -> RootAnatomy:
-    data = OrganInputData.for_dicot_root()
+    data = without_air_spaces(OrganInputData.for_dicot_root())
     data.set_value("secondary_growth", "value", True)
     data.set_value("stele", "thickness", 1.2)
     for field, value in phloem_overrides.items():

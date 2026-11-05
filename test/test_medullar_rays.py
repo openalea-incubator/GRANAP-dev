@@ -15,6 +15,7 @@ sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData, DicotMedullaryRaysParams
+from builders import without_air_spaces
 
 
 SEED = 0
@@ -28,7 +29,7 @@ def make_secondary_root(**mr_kwargs) -> RootAnatomy:
     kwargs - the rate=0 reference root is wanted by two tests and takes ~12 s."""
     key = tuple(sorted(mr_kwargs.items()))
     if key not in _BUILT:
-        data = OrganInputData.for_dicot_root()
+        data = without_air_spaces(OrganInputData.for_dicot_root())
         data.set_value("secondary_growth", "value", True)
         data.set_value("stele", "thickness", 1.2)
         data.params.append(DicotMedullaryRaysParams(**mr_kwargs))

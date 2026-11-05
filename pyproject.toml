@@ -92,6 +92,7 @@ test = [
 dev = [
   "pytest >=6",
   "pytest-cov >=3",
+  "pytest-xdist >=3",     # `pytest --slow -n auto`: the full suite in parallel
 ]
 doc = [
   "pydata-sphinx-theme",

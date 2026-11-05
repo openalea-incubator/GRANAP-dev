@@ -19,6 +19,7 @@ sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 from openalea.granap.cell_manager import CellManager
 from openalea.granap.cell_class import Cell
 from openalea.granap.tissue_class import Tissue, TissueRecipe, retag_tissue
@@ -27,7 +28,7 @@ SEED = 0
 
 
 def make_arch_root(**xylem_overrides) -> RootAnatomy:
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", "arch")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
@@ -174,7 +175,7 @@ def test_recipe_special_and_cleanup_order():
 def test_arch_phloem_sits_in_band_clear_of_vessels():
     """Arch phloem is placed in the outer band and never inside a metaxylem."""
     from shapely.geometry import Point
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", "arch")
     for f, v in dict(n_xylem_poles=8, n_metaxylem=6, outer_radius=0.35, pith_radius=0.0,
                      vessel_diameter=0.1, protoxylem_band_depth=0.08,
@@ -239,7 +240,7 @@ def test_organ_default_recipes_are_empty():
     # organ-specific tissue, and a stele with no vascular bundles -> empty
     # vascular recipe.  n_metaxylem=0 is not settable through the pydantic
     # params (ge=1), so trigger the guard directly on the parsed vascular_params.
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     root = RootAnatomy(data, seed=SEED)
     root.vascular_params["n_metaxylem"] = 0
     assert len(root._vascular_recipe(Polygon())) == 0

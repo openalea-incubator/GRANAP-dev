@@ -18,6 +18,7 @@ sys.path.append(os.path.abspath(".."))
 from openalea.granap.distribution import Distribution, as_distribution, draw
 from openalea.granap.geometry_collection import GeometryProcessor
 from openalea.granap.input_data import OrganInputData, VascularBundleParams
+from builders import without_air_spaces
 from openalea.granap.root_class import RootAnatomy
 
 MEAN, SD = 0.035, 0.010
@@ -118,7 +119,7 @@ def test_params_carry_the_distribution_as_a_dict():
 
 def test_pack_circles_uses_the_distribution():
     from shapely.geometry import Point
-    zone = Point(0, 0).buffer(1.0)
+    zone = Point(0, 0).buffer(0.3)          # small: the test compares packings, not sizes
     kw = dict(proportion=0.5, direction=None, diameter_max=0.12, diameter_min=0.02,
               diameter_sd=0.03, gradient_function="normal")
     ref = GeometryProcessor.pack_circles(zone, rng=np.random.default_rng(0), **kw)
@@ -132,7 +133,7 @@ def test_pack_circles_uses_the_distribution():
 
 def test_root_vessels_follow_the_distribution():
     def vessel_areas(dist):
-        data = OrganInputData.for_root()
+        data = without_air_spaces(OrganInputData.for_root())
         if dist:
             data.set_value("xylem", "vessel_diameter_distribution", dist)
         root = RootAnatomy(data, seed=0)

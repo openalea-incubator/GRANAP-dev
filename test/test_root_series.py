@@ -10,13 +10,14 @@ import numpy as np
 import pytest
 
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.root_series import DicotRootSeries, RootSeries
 
 
 def test_normal_root_has_track_id_column_all_null():
     """The new track_id column exists and is null for an ordinary (untracked) root."""
-    r = RootAnatomy(OrganInputData.for_root(), seed=0)
+    r = RootAnatomy(without_air_spaces(OrganInputData.for_root()), seed=0)
     gdf = r.generate_cells()
     assert "track_id" in gdf.columns
     assert gdf["track_id"].notna().sum() == 0
@@ -29,7 +30,7 @@ def test_prescribed_vessels_land_where_told_and_stably():
     vessels = [(-0.06, 0.0, 0.03, 10), (0.06, 0.0, 0.025, 20), (0.0, 0.07, 0.02, 30)]
 
     def build():
-        r = RootAnatomy(OrganInputData.for_root(), seed=0).prescribe_vessels(vessels)
+        r = RootAnatomy(without_air_spaces(OrganInputData.for_root()), seed=0).prescribe_vessels(vessels)
         g = r.generate_cells()
         return g[g["track_id"].notna()]
 
@@ -58,7 +59,7 @@ def test_prescribed_vessels_land_where_told_and_stably():
 # ---------------------------------------------------------------------------
 
 def _dicot_series(**kw):
-    base = OrganInputData.for_dicot_root()
+    base = without_air_spaces(OrganInputData.for_dicot_root())
     base.set_value("xylem", "n_xylem_poles", 4)
     return DicotRootSeries(base, seed=0, **kw)
 
@@ -68,7 +69,7 @@ def test_prescribed_metaxylem_keeps_requested_size():
     the default ring, so they get the same sheath-gap inset: each realised vessel
     matches its prescribed radius to within a few percent, small ones included."""
     vessels = [(-0.06, 0.0, 0.03, 10), (0.06, 0.0, 0.0175, 20), (0.0, 0.07, 0.01, 30)]
-    g = RootAnatomy(OrganInputData.for_root(), seed=0).prescribe_vessels(vessels).generate_cells()
+    g = RootAnatomy(without_air_spaces(OrganInputData.for_root()), seed=0).prescribe_vessels(vessels).generate_cells()
     ratios = []
     for (_x, _y, r, tid) in vessels:
         area = g[g["track_id"] == tid].geometry.area.sum()
@@ -148,7 +149,7 @@ def _series(**kw):
     kw.setdefault("n_fused", (2, 2))
     kw.setdefault("vessel_radius", (0.03, 0.03))
     kw.setdefault("stele_radius", (0.12, 0.12))
-    return RootSeries(OrganInputData.for_root(), seed=0, **kw)
+    return RootSeries(without_air_spaces(OrganInputData.for_root()), seed=0, **kw)
 
 
 def _fuse_2_to_1(length):
@@ -329,7 +330,7 @@ def test_placement_does_not_depend_on_how_densely_you_sample():
               migration_length=40.0, fusion_length=40.0)
 
     def placed(extra):
-        s = RootSeries(OrganInputData.for_root(), seed=0,
+        s = RootSeries(without_air_spaces(OrganInputData.for_root()), seed=0,
                        lengths=sorted(set(probes) | set(extra)), **kw)
         mig = s._migrated_vessels()
         return {L: {v[4]: (v[0], v[1]) for v in mig[L]} for L in probes}
@@ -352,7 +353,7 @@ def test_migration_is_timed_from_the_event_not_from_the_series_start():
     """``migration_length`` is a distance measured from the fusion, so the survivor moves
     linearly in depth over the 40 mm below it and arrives exactly there - not already
     parked because the series happened to start further up, and not still drifting after."""
-    s = RootSeries(OrganInputData.for_root(), seed=0,
+    s = RootSeries(without_air_spaces(OrganInputData.for_root()), seed=0,
                    lengths=[100.0, 75.0, 50.0, 40.0, 30.0, 20.0, 10.0, 0.0],
                    n_fused=_fuse_2_to_1, vessel_radius=(0.03, 0.03),
                    stele_radius=(0.12, 0.12), migration_length=40.0)

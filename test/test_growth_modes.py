@@ -13,6 +13,7 @@ sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 
 SEED = 0
 
@@ -20,11 +21,11 @@ SEED = 0
 # -- builders ----------------------------------------------------------------
 
 def dicot_secondary() -> RootAnatomy:
-    return RootAnatomy(OrganInputData.for_dicot_secondary(), seed=SEED)
+    return RootAnatomy(without_air_spaces(OrganInputData.for_dicot_secondary()), seed=SEED)
 
 
 def dicot_woody() -> RootAnatomy:
-    return RootAnatomy(OrganInputData.for_woody_dicot(), seed=SEED)
+    return RootAnatomy(without_air_spaces(OrganInputData.for_woody_dicot()), seed=SEED)
 
 
 # -- helpers -----------------------------------------------------------------

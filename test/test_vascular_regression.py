@@ -135,9 +135,20 @@ def _census(make_organ) -> dict:
     return counts
 
 
+_FIRST: dict = {}
+
+
+def _first_census(name: str) -> dict:
+    """The census of ``GOLDEN[name]``, built once: its golden check and its
+    reproducibility check share it (one build less each)."""
+    if name not in _FIRST:
+        _FIRST[name] = _census(GOLDEN[name][0])
+    return _FIRST[name]
+
+
 def _check(name: str) -> None:
-    make_organ, expected = GOLDEN[name]
-    got = _census(make_organ)
+    _, expected = GOLDEN[name]
+    got = _first_census(name)
     assert got == expected, (
         f"{name}: anatomy census drifted from golden.\n"
         f"  expected: {dict(sorted(expected.items()))}\n"
@@ -156,7 +167,7 @@ def test_seed0_reproducible():
     """Two builds of the same config must be identical (no global-RNG leakage)."""
     for name in REPRO:
         make_organ, _ = GOLDEN[name]
-        assert _census(make_organ) == _census(make_organ), f"{name} not reproducible"
+        assert _first_census(name) == _census(make_organ), f"{name} not reproducible"
 
 
 def test_monocot_default_golden():

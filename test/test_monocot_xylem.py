@@ -16,13 +16,14 @@ sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 
 
 SEED = 0
 
 
 def make_arch_root(**xylem_overrides) -> RootAnatomy:
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", "arch")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
@@ -32,7 +33,7 @@ def make_arch_root(**xylem_overrides) -> RootAnatomy:
 
 
 def make_star_root(**xylem_overrides) -> RootAnatomy:
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", "star")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
@@ -169,7 +170,7 @@ def test_default_metaxylem_keeps_requested_size():
     """Six vessels of clearly different sizes: each realised metaxylem cell matches
     its placed vessel to within a few percent, and the residual does not grow as
     the vessel shrinks (it did: 1.13 for the biggest .. 1.37 for the smallest)."""
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("stele", "thickness", 0.5)
     data.set_value("stele", "cell_diameter", 0.012)
     data.set_value("stele", "cell_diameter_center", 0.02)
@@ -210,7 +211,7 @@ def test_pizza_slice_two_halves():
 
 def test_default_two_metaxylem():
     """Default mode with 2 metaxylem: both exist, opposite each other."""
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", "default")
     data.set_value("xylem", "n_metaxylem", 2)
     root = RootAnatomy(data, seed=SEED)
@@ -235,7 +236,7 @@ def test_metaxylem_positions_two():
 # to ellipse_max_aspect); past that cap it is shrunk, with a warning.
 
 def _crowded_root(shape: str, **xylem) -> RootAnatomy:
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "xylem_layout", shape)
     data.set_value("xylem", "n_metaxylem", xylem.pop("n_metaxylem", 12))
     for field, value in xylem.items():
@@ -262,7 +263,7 @@ def test_crowded_default_metaxylem_become_eggs_of_the_drawn_area():
     """16 vessels of 0.06 mm in a 0.4 mm stele do not all fit as circles: they
     become radial eggs that keep about the drawn area, where circles shrink."""
     def mean_d(**xylem):
-        data = OrganInputData.for_root()
+        data = without_air_spaces(OrganInputData.for_root())
         data.set_value("stele", "thickness", 0.4)
         for field, value in dict(n_metaxylem=16, n_protoxylem=0,
                                  ellipse_max_aspect=3.0, **xylem).items():
@@ -297,7 +298,7 @@ def test_metaxylem_past_the_cap_shrink_with_a_warning(caplog):
 
 def test_uncrowded_metaxylem_give_no_warning(caplog):
     with caplog.at_level("WARNING"):
-        RootAnatomy(OrganInputData.for_root(), seed=SEED).generate_cells()
+        RootAnatomy(without_air_spaces(OrganInputData.for_root()), seed=SEED).generate_cells()
     assert "shrunk to fit" not in caplog.text
 
 
@@ -308,7 +309,7 @@ def test_arch_metaxylem_have_a_sheath():
 
 
 def test_zero_metaxylem_in_the_default_layout_is_none():
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     data.set_value("xylem", "n_metaxylem", 0)
     root = RootAnatomy(data, seed=SEED)
     root.generate_cells()
@@ -325,7 +326,7 @@ def test_zero_metaxylem_in_the_arch_layout_follows_the_poles():
 def test_old_metaxylem_count_name_is_still_accepted():
     import pytest
     from openalea.granap.input_data import RootXylemParams, complete_params
-    data = OrganInputData.for_root()
+    data = without_air_spaces(OrganInputData.for_root())
     with pytest.warns(DeprecationWarning, match="n_metaxylem"):
         data.set_value("xylem", "n_vascular_bundles", 7)
     assert data["xylem"].n_metaxylem == 7

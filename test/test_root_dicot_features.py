@@ -10,6 +10,7 @@ sys.path.append(os.path.abspath('..'))
 
 from openalea.granap.root_class import RootAnatomy
 from openalea.granap.input_data import OrganInputData
+from builders import without_air_spaces
 
 
 SEED = 0
@@ -17,7 +18,7 @@ SEED = 0
 
 def make_dicot_root(cambium_kwargs: dict = None, **xylem_kwargs) -> RootAnatomy:
     """Construct a dicot RootAnatomy with custom xylem and optional cambium parameters."""
-    data = OrganInputData.for_dicot_root()
+    data = without_air_spaces(OrganInputData.for_dicot_root())
     for field, value in xylem_kwargs.items():
         data.set_value("xylem", field, value)
     if cambium_kwargs:
@@ -68,7 +69,7 @@ def test_dicot_star_xylem_size_classification():
         assert len(xylem) > 0, f"Expected at least one xylem cell in scenario '{s['label']}'"
 
         # Recover vessel_diameter_min for this scenario's parameterisation.
-        data_defaults = OrganInputData.for_dicot_root()
+        data_defaults = without_air_spaces(OrganInputData.for_dicot_root())
         for f, v in s["kwargs"].items():
             data_defaults.set_value("xylem", f, v)
         dmin = data_defaults.get("xylem").vessel_diameter_min
