@@ -27,7 +27,7 @@ def build_dicot_base() -> OrganInputData:
     """A dicot-root template (the tissue that refits around the tracked vessels).  Primary
     growth only - secondary growth stays off."""
     d = OrganInputData.for_dicot_root()          # dicot preset (planttype=2)
-    d.set_value("xylem", "n_vascular_peak", 4)   # tetrarch star
+    d.set_value("xylem", "n_xylem_poles", 4)   # tetrarch star
     d.set_value("xylem", "radius_peak_side", 0.24)
     d.set_value("xylem", "radius_valley_side", 0.05)
     d.set_value("stele", "cell_diameter", 0.02)

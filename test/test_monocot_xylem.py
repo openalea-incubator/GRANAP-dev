@@ -23,7 +23,7 @@ SEED = 0
 
 def make_arch_root(**xylem_overrides) -> RootAnatomy:
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "arch")
+    data.set_value("xylem", "xylem_layout", "arch")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
     root = RootAnatomy(data, seed=SEED)
@@ -33,7 +33,7 @@ def make_arch_root(**xylem_overrides) -> RootAnatomy:
 
 def make_star_root(**xylem_overrides) -> RootAnatomy:
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "star")
+    data.set_value("xylem", "xylem_layout", "star")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
     root = RootAnatomy(data, seed=SEED)
@@ -81,7 +81,7 @@ def test_arch_mode_with_pith():
 
 def test_arch_exact_metaxylem_count():
     """n_metaxylem places exactly that many metaxylem vessels (Voronoi groups)."""
-    root = make_arch_root(n_vascular_peak=19, n_metaxylem=15, vessel_diameter=0.05)
+    root = make_arch_root(n_xylem_poles=19, n_metaxylem=15, vessel_diameter=0.05)
     groups = {c.id_group for c in root.all_cells.cells if c.type == "metaxylem"}
     assert len(groups) == 15, f"Expected 15 metaxylem, got {len(groups)}"
 
@@ -120,7 +120,7 @@ def test_star_mode_with_pith():
 def test_star_phloem_sits_between_arms():
     """Phloem strands fall in the valleys (between arms), not on the arm axes."""
     n_peaks = 5
-    root = make_star_root(n_vascular_peak=n_peaks)
+    root = make_star_root(n_xylem_poles=n_peaks)
     phloem = [c for c in root.all_cells.cells if c.type == "phloem"]
     assert phloem, "Expected phloem cells"
 
@@ -173,7 +173,7 @@ def test_default_metaxylem_keeps_requested_size():
     data.set_value("stele", "thickness", 0.5)
     data.set_value("stele", "cell_diameter", 0.012)
     data.set_value("stele", "cell_diameter_center", 0.02)
-    data.set_value("xylem", "xylem_shape", "default")
+    data.set_value("xylem", "xylem_layout", "default")
     data.set_value("xylem", "n_metaxylem", 6)
     data.set_value("xylem", "n_protoxylem", 0)
     data.set_value("xylem", "vessel_diameter", 0.0388)
@@ -211,7 +211,7 @@ def test_pizza_slice_two_halves():
 def test_default_two_metaxylem():
     """Default mode with 2 metaxylem: both exist, opposite each other."""
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "default")
+    data.set_value("xylem", "xylem_layout", "default")
     data.set_value("xylem", "n_metaxylem", 2)
     root = RootAnatomy(data, seed=SEED)
     root.generate_cells()
@@ -236,7 +236,7 @@ def test_metaxylem_positions_two():
 
 def _crowded_root(shape: str, **xylem) -> RootAnatomy:
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", shape)
+    data.set_value("xylem", "xylem_layout", shape)
     data.set_value("xylem", "n_metaxylem", xylem.pop("n_metaxylem", 12))
     for field, value in xylem.items():
         data.set_value("xylem", field, value)
@@ -246,7 +246,7 @@ def _crowded_root(shape: str, **xylem) -> RootAnatomy:
 
 
 def _vessels(root: RootAnatomy, n: int):
-    if root.vascular_params["xylem_shape"] == "arch":
+    if root.vascular_params["xylem_layout"] == "arch":
         return root._arch_meta_polys
     return root.vascular_polygons[:n]
 
@@ -317,8 +317,8 @@ def test_zero_metaxylem_in_the_default_layout_is_none():
 
 def test_zero_metaxylem_in_the_arch_layout_follows_the_poles():
     import pytest
-    with pytest.warns(DeprecationWarning, match="n_vascular_peak"):
-        root = make_arch_root(n_metaxylem=0, n_vascular_peak=7)
+    with pytest.warns(DeprecationWarning, match="n_xylem_poles"):
+        root = make_arch_root(n_metaxylem=0, n_xylem_poles=7)
     assert len(root._arch_meta_polys) == 7
 
 
@@ -336,4 +336,4 @@ def test_old_metaxylem_count_name_is_still_accepted():
     with pytest.warns(DeprecationWarning):
         assert RootXylemParams(n_vascular_bundles=3, n_metaxylem=0).n_metaxylem == 3
     assert RootXylemParams(n_vascular_bundles=3, n_metaxylem=9,
-                           xylem_shape="arch").n_metaxylem == 9
+                           xylem_layout="arch").n_metaxylem == 9

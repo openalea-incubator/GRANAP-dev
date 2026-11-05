@@ -59,7 +59,7 @@ def test_prescribed_vessels_land_where_told_and_stably():
 
 def _dicot_series(**kw):
     base = OrganInputData.for_dicot_root()
-    base.set_value("xylem", "n_vascular_peak", 4)
+    base.set_value("xylem", "n_xylem_poles", 4)
     return DicotRootSeries(base, seed=0, **kw)
 
 

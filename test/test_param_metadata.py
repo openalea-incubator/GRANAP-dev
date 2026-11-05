@@ -184,3 +184,23 @@ def test_secondary_blocks_are_hidden_while_secondary_growth_is_off():
     assert "# secondary_xylem" not in data.describe()
     data.set_value("secondary_growth", "value", True)
     assert "# secondary_xylem" in data.describe()
+
+
+def test_every_old_name_still_reaches_its_new_field():
+    """Each entry of FIELD_RENAMES / BLOCK_RENAMES: the old name is accepted (with a
+    DeprecationWarning) and sets the new field.  Models only, no organ is built."""
+    import warnings
+    import openalea.granap.input_data as m
+    for clsname, renames in m.FIELD_RENAMES.items():
+        cls = getattr(m, clsname)
+        for old, new in renames.items():
+            value = cls().model_dump()[new]
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                built = cls(**{old: value})
+            assert getattr(built, new) == value, (clsname, old)
+            assert any(issubclass(w.category, DeprecationWarning) for w in caught), (clsname, old)
+    for old, new in m.BLOCK_RENAMES.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert m.new_block_name(old) == new

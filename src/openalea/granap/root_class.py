@@ -114,7 +114,7 @@ class RootAnatomy(Organ):
         self.has_secondary_phloem: bool = False
 
         # Geometry shared from fit_secondary_xylem -> fit_secondary_phloem.
-        # Vessel-zone angles + half-width position each phloem trapeze; medullar
+        # Vessel-zone angles + half-width position each phloem trapeze; medullary
         # rays are the thin walls that subdivide them.
         self._secondary_vessel_thetas: list = []
         self._secondary_vessel_half_width: float = 0.0
@@ -293,7 +293,7 @@ class RootAnatomy(Organ):
         self._xylem_gradient_radial_range = (pith_r, outer_r)
 
         raw_star = GeometryProcessor.oriented_star_polygon(
-            n_branches=p["n_vascular_peak"],
+            n_branches=p["n_xylem_poles"],
             radius_peak_side=peak_r,
             radius_valley_side=valley_r,
             arc_peak_side=p["arc_top_xylem"],

@@ -28,7 +28,7 @@ SEED = 0
 
 def make_arch_root(**xylem_overrides) -> RootAnatomy:
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "arch")
+    data.set_value("xylem", "xylem_layout", "arch")
     for field, value in xylem_overrides.items():
         data.set_value("xylem", field, value)
     return RootAnatomy(data, seed=SEED)
@@ -175,8 +175,8 @@ def test_arch_phloem_sits_in_band_clear_of_vessels():
     """Arch phloem is placed in the outer band and never inside a metaxylem."""
     from shapely.geometry import Point
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "arch")
-    for f, v in dict(n_vascular_peak=8, n_metaxylem=6, outer_radius=0.35, pith_radius=0.0,
+    data.set_value("xylem", "xylem_layout", "arch")
+    for f, v in dict(n_xylem_poles=8, n_metaxylem=6, outer_radius=0.35, pith_radius=0.0,
                      vessel_diameter=0.1, protoxylem_band_depth=0.08,
                      protoxylem_pole_width_inner=0.03,
                      protoxylem_pole_width_outer=0.03).items():

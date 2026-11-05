@@ -2,7 +2,7 @@
 
 ``DicotRootAnatomy`` builds a dicot stele: star-shaped primary xylem with a
 cambium and phloem, plus optional secondary growth (secondary xylem/phloem,
-medullar rays, companion cells).  Instantiate via ``RootAnatomy(input_data)`` -
+medullary rays, companion cells).  Instantiate via ``RootAnatomy(input_data)`` -
 the factory in :mod:`openalea.granap.root_class` dispatches to this class when
 ``planttype == 2``.
 """
@@ -55,7 +55,7 @@ class DicotRootAnatomy(RootAnatomy):
             "xylem_diameter_min":        float(xylem["vessel_diameter_min"]),
             "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
             "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
-            "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+            "n_xylem_poles":           int(xylem["n_xylem_poles"]),
             "inner_radius_xylem":        float(xylem["radius_valley_side"]),
             "outer_radius_xylem":        float(xylem["radius_peak_side"]),
             "arc_top_xylem":             float(xylem["arc_peak_side"]),
@@ -70,7 +70,7 @@ class DicotRootAnatomy(RootAnatomy):
             "xylem_packing_strategy":    str(xylem["packing_strategy"]),
             "xylem_first_vessel_shift":  float(xylem["first_vessel_shift"]),
             "pith_radius":               float(xylem["pith_radius"]),
-            "xylem_direction":           str(xylem["direction"]),
+            "xylem_direction":           str(xylem["gradient_direction"]),
             "phloem_diameter":           float(phloem["sieve_diameter"]),
             "phloem_diameter_sd":        float(phloem["sieve_diameter_sd"]),
             "phloem_diameter_distribution":        phloem.get("sieve_diameter_distribution"),
@@ -81,7 +81,7 @@ class DicotRootAnatomy(RootAnatomy):
             "cambium_cell_width":        float(cambium["cell_width"]),
             "cambium_primary_radius_valley_side":   float(cambium["radius_valley_side"]),
             "cambium_primary_radius_peak_side":   float(cambium["radius_peak_side"]),
-            "cambium_primary_visible_distance": float(cambium["visible_distance"]),
+            "cambium_primary_visible_distance": float(cambium["max_radius"]),
             "cambium_primary_arc_peak_side":    float(cambium["arc_peak_side"]),
             "cambium_primary_arc_valley_side": float(cambium["arc_valley_side"]),
         })
@@ -89,7 +89,7 @@ class DicotRootAnatomy(RootAnatomy):
         if not self._has_param("xylem"):
             # No xylem block: no xylem, and so no vascular tissue at all (phloem
             # and cambium are placed relative to the xylem star).
-            self.vascular_params["n_vascular_peak"] = 0
+            self.vascular_params["n_xylem_poles"] = 0
 
         # A switch: no secondary_growth block means no secondary growth.
         sec_growth = self._block("secondary_growth")
@@ -103,7 +103,7 @@ class DicotRootAnatomy(RootAnatomy):
             sec_xylem = self._block("secondary_xylem")
             self.has_secondary_xylem = self._has_param("secondary_xylem")
             self.secondary_xylem_params = {
-                "prop_stele":             float(sec_xylem["prop_stele"]),
+                "vessel_sector_fraction":             float(sec_xylem["vessel_sector_fraction"]),
                 "cell_diameter":          float(sec_xylem["cell_diameter"]),
                 "cell_width":             float(sec_xylem["cell_width"]),
                 "vessel_diameter":        float(sec_xylem["vessel_diameter"]),
@@ -118,8 +118,8 @@ class DicotRootAnatomy(RootAnatomy):
                 "allow_ellipse":          bool(sec_xylem["allow_ellipse"]),
                 "ellipse_max_aspect":     float(sec_xylem["ellipse_max_aspect"]),
                 "packing_strategy":       str(sec_xylem["packing_strategy"]),
-                "prop_vessel_ring":       float(sec_xylem["prop_vessel_ring"]),
-                "n_ring":                 max(1, int(sec_xylem["n_ring"])),
+                "vessel_fraction":       float(sec_xylem["vessel_fraction"]),
+                "n_rings":                 max(1, int(sec_xylem["n_rings"])),
                 "must_be_adjacent":       bool(sec_xylem["must_be_adjacent"]),
                 "parenchyma_diameter":    float(sec_xylem["parenchyma_diameter"]),
                 "parenchyma_diameter_sd": float(sec_xylem["parenchyma_diameter_sd"]),
@@ -152,34 +152,34 @@ class DicotRootAnatomy(RootAnatomy):
             if self.has_secondary_phloem:
                 self.secondary_phloem_params = {
                     "shape":               str(sec_phloem["shape"]),
-                    "height":              float(sec_phloem["height"]),
+                    "thickness":           float(sec_phloem["thickness"]),
                     "top_width":           float(sec_phloem["top_width"]),
-                    "alive_distance":      float(sec_phloem["alive_distance"]),
+                    "alive_thickness":      float(sec_phloem["alive_thickness"]),
                     "sieve_diameter":      float(sec_phloem["sieve_diameter"]),
                     "sieve_diameter_sd":   float(sec_phloem["sieve_diameter_sd"]),
                     "sieve_diameter_distribution":   sec_phloem.get("sieve_diameter_distribution"),
                     "sieve_diameter_min":  float(sec_phloem["sieve_diameter_min"]),
                     "prop_sieve":          float(sec_phloem["prop_sieve"]),
-                    "companion_diameter":  float(sec_phloem["companion_diameter"]),
-                    "companion_width":     float(sec_phloem["companion_width"]),
+                    "companion_cell_diameter":  float(sec_phloem["companion_cell_diameter"]),
+                    "companion_cell_width":     float(sec_phloem["companion_cell_width"]),
                     "parenchyma_diameter": float(sec_phloem["parenchyma_diameter"]),
                     "parenchyma_width":    float(sec_phloem["parenchyma_width"]),
                 }
 
-            med_rays = self._block("medullar_rays")
+            med_rays = self._block("medullary_rays")
             self.medullar_rays_params = {
-                "n_medullar":         int(med_rays["n_medullar"]),
-                "n_medullar_rate":    float(med_rays["n_medullar_rate"]),
-                "start_radius":       float(med_rays["start_radius"]),
-                "start_radius_sd":    float(med_rays["start_radius_sd"]),
+                "n_rays":         int(med_rays["n_rays"]),
+                "ray_rate":    float(med_rays["ray_rate"]),
+                "start_fraction":       float(med_rays["start_fraction"]),
+                "start_fraction_sd":    float(med_rays["start_fraction_sd"]),
                 "base_width":         float(med_rays["base_width"]),
                 "cell_diameter":      float(med_rays["cell_diameter"]),
                 "cell_width":         float(med_rays["cell_width"]),
                 "allow_non_vascular": bool(med_rays["allow_non_vascular"]),
             }
-            if not self._has_param("medullar_rays"):     # no block: no rays
-                self.medullar_rays_params["n_medullar"] = 0
-                self.medullar_rays_params["n_medullar_rate"] = 0.0
+            if not self._has_param("medullary_rays"):     # no block: no rays
+                self.medullar_rays_params["n_rays"] = 0
+                self.medullar_rays_params["ray_rate"] = 0.0
 
     # ------------------------------------------------------------------
     # Vascular tissue
@@ -195,7 +195,7 @@ class DicotRootAnatomy(RootAnatomy):
         build order is data, inspectable via ``recipe.describe()`` / ``plan()``.
         """
         recipe = TissueRecipe().bind(lambda: self.vascular_cells, self.rng)
-        if self.vascular_params.get("n_vascular_peak", 0) == 0:
+        if self.vascular_params.get("n_xylem_poles", 0) == 0:
             return recipe                       # no xylem peaks -> empty
         if getattr(self, "_prescribed_vessels", None):
             # Developmental series (ROOT_SERIES_PLAN): tracked vessels are
@@ -233,7 +233,7 @@ class DicotRootAnatomy(RootAnatomy):
         if self.has_primary_phloem:
                 self._add_phloem_step(recipe, polygon)
         if self.vascular_params.get("secondary_growth", False):
-            # Secondary growth is bespoke (concentric ring fills + medullar rays +
+            # Secondary growth is bespoke (concentric ring fills + medullary rays +
             # companion cells), kept as `special` steps; see _build_*_polygon.
             recipe.special("secondary xylem",
                            lambda: self.fit_secondary_xylem(polygon),
@@ -264,7 +264,7 @@ class DicotRootAnatomy(RootAnatomy):
         """
         p = self.vascular_params
         cx, cy = stele_polygon.centroid.x, stele_polygon.centroid.y
-        n_peaks = p["n_vascular_peak"]
+        n_peaks = p["n_xylem_poles"]
 
         width     = p["phloem_width"]
         height    = p["phloem_height"]
@@ -354,7 +354,7 @@ class DicotRootAnatomy(RootAnatomy):
         _, _, stele_r = GeometryProcessor._chebyshev_center(stele_polygon)
 
         raw_star = GeometryProcessor.oriented_star_polygon(
-            n_branches=p["n_vascular_peak"],
+            n_branches=p["n_xylem_poles"],
             radius_peak_side=min(p["cambium_primary_radius_peak_side"], stele_r),
             radius_valley_side=min(p["cambium_primary_radius_valley_side"], stele_r),
             arc_peak_side=p["cambium_primary_arc_peak_side"],
@@ -425,7 +425,7 @@ class DicotRootAnatomy(RootAnatomy):
         p = self.vascular_params
         _, _, stele_r = GeometryProcessor._chebyshev_center(stele_polygon)
         raw_star = GeometryProcessor.oriented_star_polygon(
-            n_branches=p["n_vascular_peak"],
+            n_branches=p["n_xylem_poles"],
             radius_peak_side=min(p["cambium_primary_radius_peak_side"], stele_r),
             radius_valley_side=min(p["cambium_primary_radius_valley_side"], stele_r),
             arc_peak_side=p["cambium_primary_arc_peak_side"],
@@ -456,7 +456,7 @@ class DicotRootAnatomy(RootAnatomy):
         #   measured profile, exponent least-squares fitted) for a mature ring.
         # * 'circle' / 'ellipse' - a plain ring sized by radius_valley_side.
         shape = sc.get("shape", "star")
-        n_peaks = int(sc.get("n_peaks", 0)) or p["n_vascular_peak"]
+        n_peaks = int(sc.get("n_peaks", 0)) or p["n_xylem_poles"]
         contour = GeometryProcessor.contour_polygon(
             shape, cx=cx, cy=cy,
             radius=sc["radius_valley_side"], ellipse_ratio=sc.get("ellipse_ratio", 0.75),
@@ -476,7 +476,7 @@ class DicotRootAnatomy(RootAnatomy):
 
         A rectangle of tangential width ``width`` running from ``r_inner`` (default
         the stele centre) out to ``r_outer`` along the ``theta`` direction - the
-        phloem-band footprint of a medullar ray, whose cells are filled at constant
+        phloem-band footprint of a medullary ray, whose cells are filled at constant
         tangential ``base_width`` (so a rectangle matches the ray better than an
         angular wedge, which would taper).  ``r_inner`` lets a ray start partway out
         (rate-driven rays that appear as the root thickens).
@@ -565,14 +565,14 @@ class DicotRootAnatomy(RootAnatomy):
 
         A compartment is the angular sector between two consecutive rays inside a
         vessel zone - bounded by the parenchyma rays at the zone edges
-        (``theta_v +/- half_width``) and by any medullar rays in between.  Each one
-        becomes its own tapering trapeze, so the phloem is split medullar<->medullar
-        and medullar<->parenchyma rather than spanning the whole zone as one block.
+        (``theta_v +/- half_width``) and by any medullary rays in between.  Each one
+        becomes its own tapering trapeze, so the phloem is split medullary<->medullary
+        and medullary<->parenchyma rather than spanning the whole zone as one block.
         """
         hw = self._secondary_vessel_half_width
         comps = []
         for theta_v in self._secondary_vessel_thetas:
-            # Medullar-ray offsets (signed, wrapped to +/-pi) that fall in this zone.
+            # Medullary-ray offsets (signed, wrapped to +/-pi) that fall in this zone.
             offsets = []
             for m in self._secondary_medullar_thetas:
                 off = (m - theta_v + np.pi) % (2.0 * np.pi) - np.pi
@@ -611,7 +611,7 @@ class DicotRootAnatomy(RootAnatomy):
         out to radius ``r_outer`` along ``n_arc`` arc points.
 
         The shared building block for the secondary-xylem vessel slices and the
-        medullar-ray corridors (both then intersected with their annular zone).
+        medullary-ray corridors (both then intersected with their annular zone).
         """
         arc_angles = np.linspace(theta_center - half_angle, theta_center + half_angle, n_arc)
         return Polygon([(cx, cy)] + [
@@ -624,7 +624,7 @@ class DicotRootAnatomy(RootAnatomy):
 
         ``occupied`` is a sorted list; returns the angle that splits the largest
         arc between consecutive rays (opposite the sole ray when there is one, and
-        ``0`` when empty).  Used to place a newly-initiated medullar ray so it
+        ``0`` when empty).  Used to place a newly-initiated medullary ray so it
         subdivides the coarsest existing gap.
         """
         m = len(occupied)
@@ -683,19 +683,19 @@ class DicotRootAnatomy(RootAnatomy):
         r_outer_wedge: float,
         r_outer: float,
         n_peaks: int,
-        prop_stele: float,
+        vessel_sector_fraction: float,
         mr_params: dict,
     ) -> list:
-        """Build constant-width radial-strip polygons for each medullar ray.
+        """Build constant-width radial-strip polygons for each medullary ray.
 
-        ``n_medullar`` initial rays start at the primary cambium (full radial
-        extent); ``n_medullar_rate`` adds more rays that *start* further out
+        ``n_rays`` initial rays start at the primary cambium (full radial
+        extent); ``ray_rate`` adds more rays that *start* further out
         (``r_inner = r_j``), so ray density grows toward the periphery as in real
         wood.  New rays are placed by bisecting the widest current angular gap.
 
         When allow_non_vascular=False, rays live within the secondary xylem pizza
         slices (initial rays even per slice, new rays round-robin + bisected within
-        a slice).  When allow_non_vascular=True (or prop_stele >= 1) they span the
+        a slice).  When allow_non_vascular=True (or vessel_sector_fraction >= 1) they span the
         full circle.
 
         Each corridor is a rectangle of constant tangential width ``base_width``
@@ -704,9 +704,9 @@ class DicotRootAnatomy(RootAnatomy):
 
         Returns a list of (polygon, theta_c) tuples.
         """
-        n_medullar = mr_params["n_medullar"]
-        rate       = mr_params.get("n_medullar_rate", 0.0)
-        if n_medullar <= 0 and rate <= 0.0:
+        n_rays = mr_params["n_rays"]
+        rate       = mr_params.get("ray_rate", 0.0)
+        if n_rays <= 0 and rate <= 0.0:
             return []
 
         base_width         = mr_params["base_width"]
@@ -715,10 +715,10 @@ class DicotRootAnatomy(RootAnatomy):
         # Radial span over which rate-driven rays are initiated, and their count.
         _, _, pc_r = GeometryProcessor._chebyshev_center(primary_cambium_polygon)
         annulus    = max(r_outer - pc_r, 0.0)
-        span_base  = pc_r + mr_params.get("start_radius", 0.0) * annulus
+        span_base  = pc_r + mr_params.get("start_fraction", 0.0) * annulus
         span       = max(r_outer - span_base, 0.0)
         n_new      = int(round(rate * span)) if rate > 0.0 else 0
-        sd_mm      = mr_params.get("start_radius_sd", 0.0) * annulus
+        sd_mm      = mr_params.get("start_fraction_sd", 0.0) * annulus
 
         # Clip zone: full annulus, or the union of the vessel pizza slices.
         if allow_non_vascular:
@@ -733,10 +733,10 @@ class DicotRootAnatomy(RootAnatomy):
         # the annulus inner edge = the cambium); rate-driven rays start at r_j.
         rays: list = []
 
-        if allow_non_vascular or prop_stele >= 1.0:
+        if allow_non_vascular or vessel_sector_fraction >= 1.0:
             # One circular container.
-            initial = [2.0 * np.pi * k / n_medullar for k in range(n_medullar)] \
-                if n_medullar > 0 else []
+            initial = [2.0 * np.pi * k / n_rays for k in range(n_rays)] \
+                if n_rays > 0 else []
             rays.extend((th, 0.0) for th in initial)
             occupied = sorted(t % (2.0 * np.pi) for t in initial)
             for r_j in self._new_ray_start_radii(n_new, span_base, span, sd_mm, pc_r, r_outer):
@@ -747,9 +747,9 @@ class DicotRootAnatomy(RootAnatomy):
         else:
             # Per-pizza-slice containers; slice edges act as parenchyma-ray bounds.
             full_angle = 2.0 * np.pi / n_peaks
-            half_width = full_angle * prop_stele / 2.0
-            rays_pp    = n_medullar // n_peaks      # initial rays per peak
-            extra      = n_medullar % n_peaks       # first `extra` peaks get one more
+            half_width = full_angle * vessel_sector_fraction / 2.0
+            rays_pp    = n_rays // n_peaks      # initial rays per peak
+            extra      = n_rays % n_peaks       # first `extra` peaks get one more
             slice_bounds: list = []
             for pk in range(n_peaks):
                 theta_zone = 2.0 * np.pi * (pk + 0.5) / n_peaks
@@ -792,7 +792,7 @@ class DicotRootAnatomy(RootAnatomy):
         The radial semi-axis is ``d_cell/2`` and the tangential one is
         ``lane_width/2`` (both scaled by ``border_scale``), the border sampled at
         the precomputed ``border_cos``/``border_sin`` angles and rotated to point
-        along ``theta_mid``.  Shared by the medullar-ray and ray-parenchyma fills.
+        along ``theta_mid``.  Shared by the medullary-ray and ray-parenchyma fills.
         """
         a_rad = d_cell * 0.5 * border_scale
         b_tan = lane_width * 0.5 * border_scale
@@ -819,7 +819,7 @@ class DicotRootAnatomy(RootAnatomy):
         mr_params: dict,
         start_id: int,
     ) -> int:
-        """Fill a medullar ray polygon with medullar_ray cells.
+        """Fill a medullary ray polygon with medullar_ray cells.
 
         The tangential width is held constant at base_width at every radius by
         recomputing the angular half-extent as base_width / (2 * r) at each
@@ -907,10 +907,10 @@ class DicotRootAnatomy(RootAnatomy):
         w_cell          = sx["parenchyma_width"]
         sd_cell         = sx["parenchyma_diameter_sd"]
         split_threshold = w_cell + 3.0 * sd_cell
-        prop_stele      = sx["prop_stele"]
+        vessel_sector_fraction      = sx["vessel_sector_fraction"]
 
         full_angle = 2.0 * np.pi / n_peaks
-        half_slice = full_angle * prop_stele / 2.0
+        half_slice = full_angle * vessel_sector_fraction / 2.0
         gap_half   = full_angle / 2.0 - half_slice
         if gap_half <= 0.0:
             return start_id
@@ -1022,14 +1022,14 @@ class DicotRootAnatomy(RootAnatomy):
                                       r_outer_wedge: float, n_peaks: int, sx: dict,
                                       cx: float, cy: float) -> list:
         """The angular wedges (one per vascular peak) the secondary-xylem vessels
-        pack into.  ``prop_stele >= 1`` fills the whole annulus as a single zone;
+        pack into.  ``vessel_sector_fraction >= 1`` fills the whole annulus as a single zone;
         otherwise each wedge is clipped to the annulus and lightly smoothed.  A
         wedge too small for the minimum vessel is recorded as ``None`` so the
         per-peak indexing stays aligned with the phloem arms.
         """
         vessel_zones: List = []
         min_area = np.pi * (sx["vessel_diameter_min"] / 2) ** 2
-        if sx["prop_stele"] >= 1.0:
+        if sx["vessel_sector_fraction"] >= 1.0:
             if not annular_zone.is_empty and annular_zone.area >= min_area:
                 vessel_zones.append(annular_zone)
             return vessel_zones
@@ -1056,21 +1056,21 @@ class DicotRootAnatomy(RootAnatomy):
     def _prepare_medullar_rays(self, annular_zone, vessel_zones, primary_cambium_polygon,
                                cx: float, cy: float, r_outer_wedge: float, r_outer: float,
                                n_peaks: int, sx: dict, sc: dict, mr_params: dict):
-        """Build the medullar-ray corridor polygons (before vessel packing so they
+        """Build the medullary-ray corridor polygons (before vessel packing so they
         can cut the vessel zones), share their angles/width with
         :meth:`fit_secondary_phloem`, and clear cambium seeds inside them.
 
         Returns ``(medullar_ray_polys, medullar_union)`` - ``([], None)`` when no
-        medullar rays are requested.  ``r_outer`` is the real outer xylem radius,
+        medullary rays are requested.  ``r_outer`` is the real outer xylem radius,
         over which rate-driven rays are initiated.
         """
-        if mr_params.get("n_medullar", 0) <= 0 and mr_params.get("n_medullar_rate", 0.0) <= 0.0:
+        if mr_params.get("n_rays", 0) <= 0 and mr_params.get("ray_rate", 0.0) <= 0.0:
             return [], None
         medullar_ray_polys = self._build_medullar_ray_polygons(
             annular_zone, vessel_zones, primary_cambium_polygon,
-            cx, cy, r_outer_wedge, r_outer, n_peaks, sx["prop_stele"], mr_params,
+            cx, cy, r_outer_wedge, r_outer, n_peaks, sx["vessel_sector_fraction"], mr_params,
         )
-        # Share medullar-ray angles + width with fit_secondary_phloem
+        # Share medullary-ray angles + width with fit_secondary_phloem
         # (they are the thin walls between phloem trapezes).
         self._secondary_medullar_thetas = [theta for _, theta in medullar_ray_polys]
         self._secondary_medullar_base_width = mr_params.get("base_width", 0.0)
@@ -1085,7 +1085,7 @@ class DicotRootAnatomy(RootAnatomy):
         if not all_mr_geoms:
             return medullar_ray_polys, None
         medullar_union = unary_union(all_mr_geoms)
-        # Remove cambium seeds that fall inside the medullar ray corridors.
+        # Remove cambium seeds that fall inside the medullary ray corridors.
         # Vectorised containment over the cambium seeds instead of a shapely
         # Point per cell
         mr_cambium_zone = medullar_union.buffer(sc["cell_diameter"])
@@ -1102,27 +1102,27 @@ class DicotRootAnatomy(RootAnatomy):
         return medullar_ray_polys, medullar_union
 
     @staticmethod
-    def _build_annual_bands(secondary_cambium_polygon, primary_cambium_polygon, n_ring: int):
+    def _build_annual_bands(secondary_cambium_polygon, primary_cambium_polygon, n_rings: int):
         """Radial growth-ring bands of the secondary-xylem annulus, following the
         secondary-cambium contour buffered inward in equal steps.  Returns a list
-        of ``(band_polygon, r_inner, r_outer)`` or ``None`` when ``n_ring <= 1``.
+        of ``(band_polygon, r_inner, r_outer)`` or ``None`` when ``n_rings <= 1``.
         """
-        if n_ring <= 1:
+        if n_rings <= 1:
             return None
         _, _, sc_r = GeometryProcessor._chebyshev_center(secondary_cambium_polygon)
         _, _, pc_r = GeometryProcessor._chebyshev_center(primary_cambium_polygon)
-        step = max(sc_r - pc_r, 0.0) / n_ring
+        step = max(sc_r - pc_r, 0.0) / n_rings
         if step <= 0:
             return None
         annual_bands = []
         prev = secondary_cambium_polygon
-        for k in range(1, n_ring):
+        for k in range(1, n_rings):
             inner_contour = secondary_cambium_polygon.buffer(-k * step)
             annual_bands.append(
                 (prev.difference(inner_contour), sc_r - k * step, sc_r - (k - 1) * step)
             )
             prev = inner_contour
-        annual_bands.append((prev, pc_r, sc_r - (n_ring - 1) * step))
+        annual_bands.append((prev, pc_r, sc_r - (n_rings - 1) * step))
         return annual_bands
 
     def fit_secondary_xylem(self, stele_polygon: Polygon) -> None:
@@ -1130,7 +1130,7 @@ class DicotRootAnatomy(RootAnatomy):
         p   = self.vascular_params
         sx  = self.secondary_xylem_params
         cx, cy = stele_polygon.centroid.x, stele_polygon.centroid.y
-        n_peaks = p["n_vascular_peak"]
+        n_peaks = p["n_xylem_poles"]
 
         primary_cambium_polygon = self._build_primary_cambium_polygon(stele_polygon, cx, cy)
         if primary_cambium_polygon is None or primary_cambium_polygon.is_empty:
@@ -1167,16 +1167,16 @@ class DicotRootAnatomy(RootAnatomy):
             self.all_cells.remove_cells_in_polygon(buffed_annular_zone)
 
         full_angle_per_slice = 2.0 * np.pi / n_peaks
-        half_width = full_angle_per_slice * sx["prop_stele"] / 2.0
+        half_width = full_angle_per_slice * sx["vessel_sector_fraction"] / 2.0
 
         # Vessel-zone geometry shared with fit_secondary_phloem: each phloem arm is
         # a trapeze behind a vessel zone, centred on the valley angle
-        # 2*pi*(k+0.5)/n_peaks with the same angular half-width.  When prop_stele
+        # 2*pi*(k+0.5)/n_peaks with the same angular half-width.  When vessel_sector_fraction
         # >= 1 the vessel zone fills the whole annulus (no discrete arms).
         self._secondary_vessel_half_width = half_width
         self._secondary_vessel_thetas = (
             [2.0 * np.pi * (k + 0.5) / n_peaks for k in range(n_peaks)]
-            if sx["prop_stele"] < 1.0 else []
+            if sx["vessel_sector_fraction"] < 1.0 else []
         )
         if not self.has_secondary_xylem:
             return                  # no secondary_xylem block: the zone keeps its stele cells
@@ -1186,7 +1186,7 @@ class DicotRootAnatomy(RootAnatomy):
         r_outer_wedge = max(maxx - cx, cx - minx, maxy - cy, cy - miny) * 1.5
 
         # Real outer xylem radius (inner edge of the cambium band); the span over
-        # which rate-driven medullar rays are initiated.
+        # which rate-driven medullary rays are initiated.
         r_outer = max(
             np.hypot(x - cx, y - cy)
             for x, y in secondary_cambium_polygon.exterior.coords
@@ -1196,7 +1196,7 @@ class DicotRootAnatomy(RootAnatomy):
             annular_zone, half_width, r_outer_wedge, n_peaks, sx, cx, cy,
         )
 
-        # Build medullar ray polygons BEFORE pack_circles so they can cut the vessel zones
+        # Build medullary ray polygons BEFORE pack_circles so they can cut the vessel zones
         mr_params = self.medullar_rays_params
         medullar_ray_polys, medullar_union = self._prepare_medullar_rays(
             annular_zone, vessel_zones, primary_cambium_polygon,
@@ -1207,16 +1207,16 @@ class DicotRootAnatomy(RootAnatomy):
         next_id = self.vascular_cells.next_group_id()
 
         # Annual growth rings: divide the secondary-xylem annulus radially into
-        # n_ring bands that follow the secondary-cambium contour.
+        # n_rings bands that follow the secondary-cambium contour.
         annual_bands = self._build_annual_bands(
-            secondary_cambium_polygon, primary_cambium_polygon, sx.get("n_ring", 1),
+            secondary_cambium_polygon, primary_cambium_polygon, sx.get("n_rings", 1),
         )
 
         for original_zone in vessel_zones:
             if original_zone is None or original_zone.is_empty:
                 continue
 
-            # Split the vessel zone by medullar rays; each fragment is filled independently
+            # Split the vessel zone by medullary rays; each fragment is filled independently
             if medullar_union is not None and not medullar_union.is_empty:
                 remaining = original_zone.difference(medullar_union)
             else:
@@ -1231,7 +1231,7 @@ class DicotRootAnatomy(RootAnatomy):
 
             for zone in sub_zones:
                 # Split the fragment into annual-ring bands (or keep it whole when
-                # n_ring == 1); each band is packed + filled independently.
+                # n_rings == 1); each band is packed + filled independently.
                 if annual_bands is None:
                     band_pieces = [(zone, None)]
                 else:
@@ -1247,7 +1247,7 @@ class DicotRootAnatomy(RootAnatomy):
                 for piece, grr in band_pieces:
                     packed = GeometryProcessor.pack_circles(
                         piece,
-                        proportion=sx["prop_vessel_ring"],
+                        proportion=sx["vessel_fraction"],
                         direction="center",
                         diameter_max=sx["vessel_diameter"],
                         diameter_min=sx["vessel_diameter_min"],
@@ -1291,15 +1291,15 @@ class DicotRootAnatomy(RootAnatomy):
                     else:
                         axial_zone = piece
 
-                    erosion_poly = secondary_cambium_polygon if sx["prop_stele"] >= 1.0 else piece
+                    erosion_poly = secondary_cambium_polygon if sx["vessel_sector_fraction"] >= 1.0 else piece
                     next_id = self._fill_zone_with_cells(
                         axial_zone, sx["cell_diameter"], sx["cell_width"], "stele",
                         cx, cy, next_id, erosion_polygon=erosion_poly,
                     )
 
         ray_annular_zone = xylem_boundary.difference(primary_cambium_polygon)
-        # Only exclude medullar areas from the ray zone when they can extend
-        # into the gap region (allow_non_vascular=True).  When False, medullar
+        # Only exclude medullary areas from the ray zone when they can extend
+        # into the gap region (allow_non_vascular=True).  When False, medullary
         # rays are fully inside the vessel pizza slices
         if (medullar_union is not None and not medullar_union.is_empty
                 and mr_params.get("allow_non_vascular", False)):
@@ -1313,7 +1313,7 @@ class DicotRootAnatomy(RootAnatomy):
                 vessel_zones, ray_annular_zone, cx, cy, sx, r_outer, n_peaks, next_id,
             )
 
-        # Fill medullar ray zones with medullar_ray cells
+        # Fill medullary ray zones with medullar_ray cells
         for poly, theta_c in medullar_ray_polys:
             next_id = self._fill_medullar_rays(poly, theta_c, cx, cy, mr_params, next_id)
 
@@ -1326,14 +1326,14 @@ class DicotRootAnatomy(RootAnatomy):
         (the cambium polygon buffered outward by ``height``).  With
         ``shape="trapeze"`` (default) one tapering trapeze sits in each
         *compartment* - the angular sector between two consecutive rays
-        (medullar<->medullar or medullar<->parenchyma) - with a wide base at the
+        (medullary<->medullary or medullary<->parenchyma) - with a wide base at the
         cambium narrowing to ``top_width`` at the band's outer edge.  With
         ``shape="band"`` the whole buffered-cambium band is used directly as a
         single continuous ring, skipping the per-compartment trapeze carving.
-        Either way the thin medullar-ray strips still subdivide the region, and
+        Either way the thin medullary-ray strips still subdivide the region, and
         every resulting arm is split radially into an alive sub-zone (sieve tubes
         + companion cells + parenchyma) near the cambium and a dead sub-zone
-        (sieve tubes + parenchyma) beyond ``alive_distance``.
+        (sieve tubes + parenchyma) beyond ``alive_thickness``.
         """
         sp = self.secondary_phloem_params
 
@@ -1344,11 +1344,11 @@ class DicotRootAnatomy(RootAnatomy):
             return
 
         # Band following the cambium contour, buffered outward by the phloem height.
-        band = secondary_cambium_polygon.buffer(sp["height"]).difference(secondary_cambium_polygon)
+        band = secondary_cambium_polygon.buffer(sp["thickness"]).difference(secondary_cambium_polygon)
         if band.is_empty:
             return
 
-        # Outer radius large enough for the medullar strips to always cross the band.
+        # Outer radius large enough for the medullary strips to always cross the band.
         minx, miny, maxx, maxy = band.bounds
         r_outer = max(maxx - cx, cx - minx, maxy - cy, cy - miny) * 1.5
 
@@ -1369,13 +1369,13 @@ class DicotRootAnatomy(RootAnatomy):
                 base_hw = comp_hw * r_P                       # arc-length half-width
                 top_w   = min(sp["top_width"], 2.0 * base_hw)
                 masks.append(self._phloem_trapeze_curved(
-                    cam_ext, cx, cy, P, tangent, normal, base_hw, top_w, sp["height"],
+                    cam_ext, cx, cy, P, tangent, normal, base_hw, top_w, sp["thickness"],
                 ))
             arms = band.intersection(unary_union(masks)) if masks else band
         else:
             arms = band
 
-        # Subtract the thin medullar-ray strips that subdivide each trapeze.
+        # Subtract the thin medullary-ray strips that subdivide each trapeze.
         if self._secondary_medullar_thetas and self._secondary_medullar_base_width > 0:
             strips = [
                 self._radial_strip(cx, cy, theta, self._secondary_medullar_base_width, r_outer)
@@ -1389,7 +1389,7 @@ class DicotRootAnatomy(RootAnatomy):
         self.vascular_tissue_polygons.setdefault("secondary_phloem", []).append(arms)
 
         # Radially split into alive (near cambium) and dead (outer) sub-zones.
-        alive_annulus = secondary_cambium_polygon.buffer(sp["alive_distance"])
+        alive_annulus = secondary_cambium_polygon.buffer(sp["alive_thickness"])
         alive_zone    = arms.intersection(alive_annulus)
         dead_zone     = arms.difference(alive_annulus)
 
@@ -1443,7 +1443,7 @@ class DicotRootAnatomy(RootAnatomy):
             if arm_zone.is_empty or arm_zone.area < min_area:
                 continue
             
-            proportion = sp["prop_sieve"] * sp["sieve_diameter"] ** 2 / (sp["sieve_diameter"]**2 + (sp["companion_diameter"] * sp["companion_width"]))
+            proportion = sp["prop_sieve"] * sp["sieve_diameter"] ** 2 / (sp["sieve_diameter"]**2 + (sp["companion_cell_diameter"] * sp["companion_cell_width"]))
 
             packed = GeometryProcessor.pack_circles(
                 arm_zone,
@@ -1464,7 +1464,7 @@ class DicotRootAnatomy(RootAnatomy):
             # prop_sieve is the fraction of the arm occupied by sieve *and*
             # companion cells together, the rest being parenchyma.
             combined_budget = sp["prop_sieve"] * arm_zone.area
-            comp_area_each  = (np.pi * (sp["companion_diameter"] / 2) * (sp["companion_width"]/2)) if alive else 0.0
+            comp_area_each  = (np.pi * (sp["companion_cell_diameter"] / 2) * (sp["companion_cell_width"]/2)) if alive else 0.0
             combined_area   = 0.0
 
             # Pass 1 - seed every sieve element.  Packed at the requested diameter
@@ -1506,7 +1506,7 @@ class DicotRootAnatomy(RootAnatomy):
             # nested inside a neighbouring sieve.
             if alive and sieve_polys:
                 sieve_union = unary_union(sieve_polys)
-                comp_d = max(sp["companion_diameter"] - voronoi_grow, sp["companion_width"])
+                comp_d = max(sp["companion_cell_diameter"] - voronoi_grow, sp["companion_cell_width"])
                 n_dirs = 8
                 for pcx, pcy, r in sieve_centers:
                     comp_r = comp_d / 2
@@ -1538,7 +1538,7 @@ class DicotRootAnatomy(RootAnatomy):
                         for border_pt in border_c[1:]:
                             self.vascular_cells.add_cell(Cell.radial(
                                 "companion_cell", border_pt[0], border_pt[1],
-                                sp["companion_diameter"], id_group, (cx, cy),
+                                sp["companion_cell_diameter"], id_group, (cx, cy),
                             ))
                         companion_polys.append(comp_circle)
                         break   # one companion per sieve

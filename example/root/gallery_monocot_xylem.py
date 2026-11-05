@@ -27,7 +27,7 @@ STELE = {"thickness": 0.45, "cell_diameter": 0.009, "cell_diameter_center": 0.02
 def make_root(shape: str, xylem=None, phloem=None, stele=None) -> RootAnatomy:
     """Build a monocot root in the given xylem ``shape`` with per-layer overrides."""
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", shape)
+    data.set_value("xylem", "xylem_layout", shape)
     for field, value in {**STELE, **(stele or {})}.items():
         data.set_value("stele", field, value)
     for field, value in (xylem or {}).items():
@@ -54,7 +54,7 @@ scenarios = [
      "xylem": {"n_metaxylem": 6}},
     # -- arch: metaxylem ring + graded protoxylem poles ---------------------
     {"label": "Arch - 6 metaxylem / 10 protoxylem", "shape": "arch",
-     "xylem": {"n_metaxylem": 6, "n_vascular_peak": 10,
+     "xylem": {"n_metaxylem": 6, "n_xylem_poles": 10,
                "vessel_diameter": 0.08, "vessel_diameter_sd": 0.005,
                "vessel_diameter_min": 0.05, "outer_radius": 0.24,
                "allow_ellipse": True, "ellipse_max_aspect": 1.6,
@@ -65,17 +65,17 @@ scenarios = [
                "gradient_inflection": 0.5, "gradient_steepness": 2},
      "phloem": {"sieve_diameter": 0.015, "cluster_width": 0.04, "cluster_height": 0.035}},
     {"label": "Arch - 4 metaxylem / 4 protoxylem", "shape": "arch",
-     "xylem": {"n_metaxylem": 4, "n_vascular_peak": 4, "outer_radius": 0.24,
+     "xylem": {"n_metaxylem": 4, "n_xylem_poles": 4, "outer_radius": 0.24,
                "vessel_diameter": 0.08, "vessel_diameter_min": 0.05 ,
                "protoxylem_diameter_min": 0.01, "protoxylem_diameter": 0.06,
                "protoxylem_pole_width_inner" : 0.06, "protoxylem_pole_width_outer" : 0.02},
      "phloem": {"sieve_diameter": 0.015, "cluster_width": 0.04, "cluster_height": 0.035}},
     # -- star: star-shaped xylem + phloem in the valleys between arms --------
     {"label": "Star - 11 arms, no pith", "shape": "star",
-     "xylem": {"n_vascular_peak": 11, "arc_peak_side": 0.012, "arc_valley_side": 0.02},
+     "xylem": {"n_xylem_poles": 11, "arc_peak_side": 0.012, "arc_valley_side": 0.02},
      "phloem": {"cluster_width": 0.015, "cluster_height": 0.02, "sieve_diameter": 0.008}},
     {"label": "Star - 6 arms, with pith", "shape": "star",
-     "xylem": {"n_vascular_peak": 6, "pith_radius": 0.03}},
+     "xylem": {"n_xylem_poles": 6, "pith_radius": 0.03}},
 ]
 
 

@@ -8,7 +8,7 @@ set:
     cell_diameter_center: 0.01
   # Star xylem (n arms, radial extent, vessel size gradient)
   xylem:
-    n_vascular_peak: 2
+    n_xylem_poles: 2
     radius_valley_side: 0.01
     radius_peak_side: 0.04
     arc_peak_side: 0.008
@@ -27,13 +27,13 @@ set:
     arc_valley_side: 0.02
   # Secondary xylem
   secondary_xylem:
-    prop_stele: 1.0
+    vessel_sector_fraction: 1.0
     cell_diameter: 0.008
     cell_width: 0.006
     vessel_diameter: 0.06
     gradient_function: uniform
     allow_ellipse: true
-    prop_vessel_ring: 0.35
+    vessel_fraction: 0.35
   # Secondary cambium ring
   secondary_cambium:
     cell_diameter: 0.005
@@ -43,14 +43,14 @@ set:
     radius_peak_side: 0.235
   # No primary phloem for this variant
   secondary_phloem:
-    height: 0.06
+    thickness: 0.06
     shape: band
-    alive_distance: 0.06
+    alive_thickness: 0.06
     sieve_diameter: 0.01
     sieve_diameter_min: 0.01
     prop_sieve: 0.1
-    companion_diameter: 0.005
-    companion_width: 0.003
+    companion_cell_diameter: 0.005
+    companion_cell_width: 0.003
     parenchyma_diameter: 0.008
     parenchyma_width: 0.008
   # Intercellular spaces across the cortex tissues

@@ -8,7 +8,7 @@ set:
     cell_diameter_center: 0.006
   # Star xylem (n arms, radial extent, vessel size gradient)
   xylem:
-    n_vascular_peak: 2
+    n_xylem_poles: 2
     radius_valley_side: 0.011
     radius_peak_side: 0.04
     arc_peak_side: 0.008
@@ -27,21 +27,21 @@ set:
   cambium:
     cell_diameter: 0.003
     cell_width: 0.01
-    visible_distance: 1.0
+    max_radius: 1.0
     radius_valley_side: 0.011
     radius_peak_side: 0.04
     arc_peak_side: 0.008
     arc_valley_side: 0.02
   # Secondary xylem
   secondary_xylem:
-    prop_stele: 1.0
+    vessel_sector_fraction: 1.0
     cell_diameter: 0.006
     cell_width: 0.006
     vessel_diameter: 0.04
     vessel_diameter_min: 0.027
     gradient_function: gaussian
     allow_ellipse: true
-    prop_vessel_ring: 0.4
+    vessel_fraction: 0.4
   # Secondary cambium ring
   secondary_cambium:
     cell_diameter: 0.005

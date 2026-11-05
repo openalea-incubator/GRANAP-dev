@@ -94,7 +94,7 @@ class DicotStemAnatomy(StemAnatomy):
     def _secondary_annulus_thickness(self) -> float:
         """Radial thickness the stem gains under secondary growth: the secondary
         xylem annulus (the secondary cambium radius minus the primary bundle-ring
-        radius) + the secondary phloem band (``secondary_phloem.height``) + the
+        radius) + the secondary phloem band (``secondary_phloem.thickness``) + the
         displaced primary-phloem remnant pushed just outside it.  Zero under primary
         growth.
 
@@ -106,7 +106,7 @@ class DicotStemAnatomy(StemAnatomy):
         sp = self._tissue("secondary_phloem")
         r_prim = float(self.vascular_params["thickness"]) / 2.0
         growth = max(self._secondary_cambium_radius() - r_prim, 0.0)
-        sp_height = float(sp["height"]) if sp is not None else 0.0
+        sp_height = float(sp["thickness"]) if sp is not None else 0.0
         return growth + sp_height + self._primary_phloem_thickness()
 
     def _primary_phloem_thickness(self) -> float:
@@ -665,7 +665,7 @@ class DicotStemAnatomy(StemAnatomy):
           ring (:meth:`_build_primary_xylem`), reusing ``build_bundle``;
         * **secondary xylem** - the annulus between the primary ring and the secondary
           cambium (minus the cambial band shell), split into a graded-vessel sector
-          behind each bundle (``prop_stele`` wide, so ``prop_stele`` -> 1 merges the
+          behind each bundle (``vessel_sector_fraction`` wide, so ``vessel_sector_fraction`` -> 1 merges the
           sectors into a continuous cylinder) with **parenchyma rays** in the gaps;
         * **secondary cambium** - a closed contour at radius
           ``secondary_cambium.radius_valley_side`` (the shared circle / ellipse /
@@ -728,7 +728,7 @@ class DicotStemAnatomy(StemAnatomy):
         # The uniform branch keeps the exact legacy scalars, so single-kind
         # secondary growth is byte-identical (a list of equal values feeds the same
         # arithmetic to the slot-driven helpers).
-        prop = float(sx["prop_stele"])
+        prop = float(sx["vessel_sector_fraction"])
         flare = np.radians(float(sx["flare_angle"]))
         r_outer_wedge = r_sec * 2.0
         pattern = self._pattern_slots(polygon)
@@ -750,7 +750,7 @@ class DicotStemAnatomy(StemAnatomy):
             dnext = [((phis[(i + 1) % m] - phis[i]) % (2.0 * np.pi)) for i in range(m)]
             dprev = [dnext[(i - 1) % m] for i in range(m)]
             # cap each sector's flare to half the distance to its nearer neighbour
-            # (x prop_stele) so sectors never overlap; the leftover is the gap.
+            # (x vessel_sector_fraction) so sectors never overlap; the leftover is the gap.
             caps = [min(dprev[i], dnext[i]) / 2.0 * prop for i in range(m)]
             half_widths = [float(slot_bps[i].get("width", 0.1)) / 2.0 for i in range(m)]
             gap_centers = [phis[i] + dnext[i] / 2.0 for i in range(m)]
@@ -780,12 +780,12 @@ class DicotStemAnatomy(StemAnatomy):
                 sectors.append(zone)
 
         # Real outer xylem radius (inner edge of the cambium band) - the span over
-        # which rate-driven medullar rays are initiated and vessels graded.
+        # which rate-driven medullary rays are initiated and vessels graded.
         r_outer = r_sec - band_depth
 
-        # Medullar rays are built BEFORE vessel packing so they cut the sectors, and
-        # the growth-ring bands re-grade the vessels per ring (n_ring).
-        mr = self._get_param("medullar_rays") or {}
+        # Medullary rays are built BEFORE vessel packing so they cut the sectors, and
+        # the growth-ring bands re-grade the vessels per ring (n_rings).
+        mr = self._get_param("medullary_rays") or {}
         # Start the rays just clear of the primary xylem (half a cell) so they run
         # through the whole secondary xylem yet their inner tips still sit in dense
         # parenchyma rather than ballooning against the sparse primary-xylem edge.
@@ -795,7 +795,7 @@ class DicotStemAnatomy(StemAnatomy):
             cx, cy, r_outer_wedge, r_outer, phis, caps, prop,
             float(sc["cell_diameter"]), mr, r_inner_min=ray_inner_min)
         annual_bands = sg.build_annual_bands(secondary_contour, primary_contour,
-                                             int(sx["n_ring"]))
+                                             int(sx["n_rings"]))
 
         next_id = self.vascular_cells.next_group_id()
         vessels = []
@@ -828,7 +828,7 @@ class DicotStemAnatomy(StemAnatomy):
             if not ray_zone.is_empty:
                 self.vascular_tissue_polygons.setdefault("parenchyma", []).append(ray_zone)
 
-        # --- medullar rays --------------------------------------------------
+        # --- medullary rays --------------------------------------------------
         for poly, theta_c in medullar_polys:
             next_id = sg.fill_medullar_rays(self.vascular_cells, poly, theta_c,
                                             cx, cy, mr, next_id)
@@ -950,13 +950,13 @@ class DicotStemAnatomy(StemAnatomy):
         The transition crushes the primary phloem outward ahead of the new secondary
         phloem.  A phloem-only remnant bundle (:meth:`_primary_tissue_bp`) is anchored
         so its **inner** edge sits on the outer edge of the secondary phloem band
-        (the secondary cambium contour buffered out by ``secondary_phloem.height``).
+        (the secondary cambium contour buffered out by ``secondary_phloem.thickness``).
         """
         h_pp = self._primary_phloem_thickness()
         if h_pp <= 0.0:
             return
         sp = self._tissue("secondary_phloem")
-        sp_height = float(sp["height"]) if sp is not None else 0.0
+        sp_height = float(sp["thickness"]) if sp is not None else 0.0
         contour = secondary_contour.buffer(sp_height) if sp_height > 0.0 else secondary_contour
         remnant_bps = [self._primary_tissue_bp(bpk, "phloem", h_pp) for bpk in slot_bps]
         anchors = [-h_pp / 2.0] * len(slot_bps)
@@ -971,7 +971,7 @@ class DicotStemAnatomy(StemAnatomy):
         sp = self._tissue("secondary_phloem")
         if sp is None:
             return
-        band = secondary_contour.buffer(float(sp["height"])).difference(secondary_contour)
+        band = secondary_contour.buffer(float(sp["thickness"])).difference(secondary_contour)
         if band.is_empty:
             return
         minx, miny, maxx, maxy = band.bounds
@@ -990,13 +990,13 @@ class DicotStemAnatomy(StemAnatomy):
             base_hw = h * r_P
             top_w = min(float(sp["top_width"]), 2.0 * base_hw)
             masks.append(sg.phloem_trapeze_curved(
-                cam_ext, cx, cy, P, tangent, normal, base_hw, top_w, float(sp["height"])))
+                cam_ext, cx, cy, P, tangent, normal, base_hw, top_w, float(sp["thickness"])))
         arms = band.intersection(unary_union(masks)) if masks else band
         if arms.is_empty:
             return
         self.vascular_tissue_polygons.setdefault("phloem", []).append(arms)
 
-        alive_annulus = secondary_contour.buffer(float(sp["alive_distance"]))
+        alive_annulus = secondary_contour.buffer(float(sp["alive_thickness"]))
         alive_zone = arms.intersection(alive_annulus)
         dead_zone = arms.difference(alive_annulus)
         next_id = self.vascular_cells.next_group_id()

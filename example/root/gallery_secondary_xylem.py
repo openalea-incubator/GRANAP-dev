@@ -37,8 +37,8 @@ def cell_type_counts(root: RootAnatomy) -> dict:
 
 scenarios = [
     {"label": "Defaults\n",      "kwargs": {}},
-    {"label": "prop_stele=0.3\n(narrow zones)",    "kwargs": {"prop_stele": 0.3}},
-    {"label": "prop_stele=1.0\n(full ring)",       "kwargs": {"prop_stele": 1.0}},
+    {"label": "vessel_sector_fraction=0.3\n(narrow zones)",    "kwargs": {"vessel_sector_fraction": 0.3}},
+    {"label": "vessel_sector_fraction=1.0\n(full ring)",       "kwargs": {"vessel_sector_fraction": 1.0}},
     {"label": "must_be_adjacent=True",             "kwargs": {"must_be_adjacent": True}},
 ]
 

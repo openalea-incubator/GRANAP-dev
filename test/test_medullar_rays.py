@@ -1,9 +1,9 @@
-"""Tests for dicot secondary-growth medullar rays.
+"""Tests for dicot secondary-growth medullary rays.
 
 Covers the constant-tangential-width corridors and the radius-dependent
-initiation rate (``n_medullar_rate``): a fixed ``n_medullar`` set from the primary
+initiation rate (``ray_rate``): a fixed ``n_rays`` set from the primary
 cambium plus extra rays that appear further out, so ray density grows toward the
-periphery.  Visual demo: ``example/medullar_rays.py``.
+periphery.  Visual demo: ``example/medullary_rays.py``.
 """
 
 import os
@@ -14,7 +14,7 @@ import numpy as np
 sys.path.append(os.path.abspath(".."))
 
 from openalea.granap.root_class import RootAnatomy
-from openalea.granap.input_data import OrganInputData, DicotMedularRaysParams
+from openalea.granap.input_data import OrganInputData, DicotMedullaryRaysParams
 
 
 SEED = 0
@@ -24,14 +24,14 @@ _BUILT: dict = {}
 
 
 def make_secondary_root(**mr_kwargs) -> RootAnatomy:
-    """Dicot secondary-growth root with a medullar-ray param entry, memoised on its
+    """Dicot secondary-growth root with a medullary-ray param entry, memoised on its
     kwargs - the rate=0 reference root is wanted by two tests and takes ~12 s."""
     key = tuple(sorted(mr_kwargs.items()))
     if key not in _BUILT:
         data = OrganInputData.for_dicot_root()
         data.set_value("secondary_growth", "value", True)
         data.set_value("stele", "thickness", 1.2)
-        data.params.append(DicotMedularRaysParams(**mr_kwargs))
+        data.params.append(DicotMedullaryRaysParams(**mr_kwargs))
         root = RootAnatomy(data, seed=SEED)
         root.generate_cells()
         _BUILT[key] = root
@@ -49,7 +49,7 @@ def _ray_cells(root):
 
 
 def distinct_rays(root, r_lo_frac=0.0, r_hi_frac=1.0, gap_deg=3.0) -> int:
-    """Number of distinct medullar rays whose cells fall in the radial band
+    """Number of distinct medullary rays whose cells fall in the radial band
     ``[r_lo_frac, r_hi_frac]`` of the ray extent, by clustering cell angles with a
     ``gap_deg`` separation (wrap-aware)."""
     cells = _ray_cells(root)
@@ -79,14 +79,14 @@ def distinct_rays(root, r_lo_frac=0.0, r_hi_frac=1.0, gap_deg=3.0) -> int:
 
 
 def test_rate_zero_matches_n_medullar():
-    """With rate=0, exactly n_medullar rays are present (no rate-driven extras).
+    """With rate=0, exactly n_rays rays are present (no rate-driven extras).
 
     (Inner bands can show slightly fewer because the primary cambium is
     star-shaped - rays over its peaks start at a larger radius than in its
     valleys - so we assert the full-extent total, and that the outer band does
-    not exceed n_medullar.)"""
-    root = make_secondary_root(n_medullar=6, n_medullar_rate=0.0, allow_non_vascular=True)
-    assert distinct_rays(root) == 6, "Expected exactly n_medullar rays at rate=0"
+    not exceed n_rays.)"""
+    root = make_secondary_root(n_rays=6, ray_rate=0.0, allow_non_vascular=True)
+    assert distinct_rays(root) == 6, "Expected exactly n_rays rays at rate=0"
     assert distinct_rays(root, 0.55, 1.0) <= 6, "rate=0 must not add rays outward"
 
 
@@ -95,33 +95,33 @@ def test_rate_adds_rays_outward():
 
     Built with the same kwargs as the rate=150 root in
     :func:`test_rate_increases_total_rays` so the two share one build; the
-    ``start_radius`` overrides this used to carry were incidental to the claim
+    ``start_fraction`` overrides this used to carry were incidental to the claim
     (inner 24 vs outer 50 without them)."""
-    root = make_secondary_root(n_medullar=6, n_medullar_rate=150.0, allow_non_vascular=True)
+    root = make_secondary_root(n_rays=6, ray_rate=150.0, allow_non_vascular=True)
     inner = distinct_rays(root, 0.0, 0.45)
     outer = distinct_rays(root, 0.55, 1.0)
     assert outer > inner, f"Expected denser outer rays (inner={inner}, outer={outer})"
 
 
 def test_rate_increases_total_rays():
-    """A higher rate yields more medullar-ray cells overall.
+    """A higher rate yields more medullary-ray cells overall.
 
     Two points, not three: the intermediate rate=50 build cost 13 s and only re-stated
     what the endpoints already show.  The rate=0 root is shared with
     :func:`test_rate_zero_matches_n_medullar`."""
-    n0 = len(_ray_cells(make_secondary_root(n_medullar=6, n_medullar_rate=0.0, allow_non_vascular=True)))
-    n1 = len(_ray_cells(make_secondary_root(n_medullar=6, n_medullar_rate=150.0, allow_non_vascular=True)))
+    n0 = len(_ray_cells(make_secondary_root(n_rays=6, ray_rate=0.0, allow_non_vascular=True)))
+    n1 = len(_ray_cells(make_secondary_root(n_rays=6, ray_rate=150.0, allow_non_vascular=True)))
     assert n0 < n1, f"Ray cell count should grow with rate ({n0} -> {n1})"
 
 
 def test_rate_driven_rays_still_reach_phloem():
     """Rays reach the outer edge, so the secondary phloem is still produced."""
     root = make_secondary_root(
-        n_medullar=6, n_medullar_rate=100.0, start_radius=0.2,
-        start_radius_sd=0.05, allow_non_vascular=True,
+        n_rays=6, ray_rate=100.0, start_fraction=0.2,
+        start_fraction_sd=0.05, allow_non_vascular=True,
     )
     counts = {}
     for c in root.all_cells.cells:
         counts[c.type] = counts.get(c.type, 0) + 1
     assert counts.get("phloem", 0) > 0, "Expected secondary phloem with rate-driven rays"
-    assert counts.get("medullar_ray", 0) > 0, "Expected medullar-ray cells"
+    assert counts.get("medullar_ray", 0) > 0, "Expected medullary-ray cells"

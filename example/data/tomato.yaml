@@ -7,7 +7,7 @@ set:
     cell_diameter: 0.01
   # Star xylem (n arms, radial extent, vessel size gradient)
   xylem:
-    n_vascular_peak: 2
+    n_xylem_poles: 2
     radius_valley_side: 0.015
     radius_peak_side: 0.058
     arc_peak_side: 0.008
@@ -26,7 +26,7 @@ set:
   cambium:
     cell_diameter: 0.005
     cell_width: 0.01
-    visible_distance: 0.02
+    max_radius: 0.02
     radius_valley_side: 0.017
     radius_peak_side: 0.059
     arc_peak_side: 0.013

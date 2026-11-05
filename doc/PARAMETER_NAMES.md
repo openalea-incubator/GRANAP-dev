@@ -40,6 +40,16 @@ ignored.
 
 ## 1. Misleading names (the name says something else than the code does)
 
+**Status (2026-11-05): done** for every row of sections 1 and 2 except the
+needle blocks (1b, `transfusion_tissue`: not touched, colleague's work) and the
+root `vessel_diameter` (see 2). Also renamed: `direction` to
+`gradient_direction`, `focus_exponent` to `exponent`, the block
+`medullar_rays` to `medullary_rays` (class `DicotMedullaryRaysParams`, old class
+name kept). Old field names stay accepted with a DeprecationWarning
+(`FIELD_RENAMES`, `BLOCK_RENAMES` in `input_data.py`). Pure renames: every
+preset and every file of `example/data` builds the same cells. Section 3
+(fractions) is skipped.
+
 | Block / field | What it is | Proposal |
 |---|---|---|
 | root `xylem.n_vascular_bundles` | number of **metaxylem vessels** (default mode) | `n_metaxylem` (see 1a) |
@@ -80,6 +90,12 @@ one field where 0 keeps its arch meaning. To decide.
 `n_files` comes from GRANAR, so the alias must stay for the XML.
 
 ## 2. One concept, two names
+
+**Kept: the root `vessel_diameter`** (decided 2026-11-05). `RootXylemParams`
+is also the `xylem` block of the monocot stem, where `vessel_diameter` sizes
+the packed xylem vessels and the metaxylem is
+`vascular_bundle.metaxylem_diameter`, so `metaxylem_diameter` would mislabel
+the stem.
 
 | Concept | Names in use | Proposal |
 |---|---|---|

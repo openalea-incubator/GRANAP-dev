@@ -17,7 +17,7 @@ fascicular cambium between) around a central pith - drawn at three growth stages
    ring-closing code secondary growth itself calls, run on its own.
 3. **secondary growth** (``secondary_growth = True``) - the same closed ring
    (now via the library's own path, unforced), grown well outward, with a full
-   annulus of secondary xylem (graded vessels + medullar rays) behind it.
+   annulus of secondary xylem (graded vessels + medullary rays) behind it.
 
 Stage 2 is produced by monkeypatching ``DicotStemAnatomy._build_cambium`` for
 the duration of that one ``generate_cells()`` call only (see

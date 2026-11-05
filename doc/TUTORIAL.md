@@ -124,7 +124,7 @@ made to `data` after `RootAnatomy(data)` are ignored.
 data = OrganInputData.for_dicot_root()
 
 # read / set fields — three equivalent styles:
-data["xylem"].n_vascular_peak = 6          # attribute on the live pydantic model
+data["xylem"].n_xylem_poles = 6          # attribute on the live pydantic model
 data.set_value("xylem", "outer_radius", 0.155)   # validated setter
 data.set_values("stele", thickness=0.31, cell_diameter=0.01)  # several at once
 
@@ -529,7 +529,7 @@ from openalea.granap.input_data import OrganInputData
 
 # configure
 data = OrganInputData.for_dicot_root()
-data.set_values("xylem", n_vascular_peak=6, outer_radius=0.155)
+data.set_values("xylem", n_xylem_poles=6, outer_radius=0.155)
 data.validate(raise_on_error=True)
 
 # build (once, after all config)

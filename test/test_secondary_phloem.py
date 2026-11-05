@@ -42,11 +42,11 @@ def _zone_geometry_ok(root: RootAnatomy) -> tuple[bool, bool]:
     zone = phloem_polys[0]
     sc = root.secondary_cambium_params
     sp = root.secondary_phloem_params
-    n_peaks = root.vascular_params["n_vascular_peak"]
+    n_peaks = root.vascular_params["n_xylem_poles"]
 
     # Band starts near the cambium's inner (primary-xylem-peak-side) radius and
-    # extends outward by `height`; sample a point just inside it at the valley angle.
-    r_mid         = sc["radius_peak_side"] + sp["height"] * 0.4
+    # extends outward by `thickness`; sample a point just inside it at the valley angle.
+    r_mid         = sc["radius_peak_side"] + sp["thickness"] * 0.4
     valley_angle  = 2 * np.pi * 0.5 / n_peaks   # vessel zone centre (phloem arm)
     cam_arm_angle = 0.0                           # cambium arm centre (parenchyma ray)
 

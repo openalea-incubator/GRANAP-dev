@@ -44,7 +44,7 @@ def monocot_default() -> RootAnatomy:
 
 def monocot_arch() -> RootAnatomy:
     data = OrganInputData.for_root()
-    data.set_value("xylem", "xylem_shape", "arch")
+    data.set_value("xylem", "xylem_layout", "arch")
     return RootAnatomy(data, seed=SEED)
 
 

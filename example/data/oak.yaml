@@ -4,14 +4,14 @@ set:
   stele:
     thickness: 5.41  # 5 + 0.4 + 0.01
   secondary_xylem:
-    prop_stele: 0.9
+    vessel_sector_fraction: 0.9
     vessel_diameter: 0.06
-    n_ring: 4
+    n_rings: 4
   secondary_cambium:
     n_layers: 4
     radius_valley_side: 2.5
     radius_peak_side: 2.5
-  medullar_rays:
-    n_medullar: 3
-    n_medullar_rate: 16.0
+  medullary_rays:
+    n_rays: 3
+    ray_rate: 16.0
 remove: [phloem]

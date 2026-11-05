@@ -17,9 +17,38 @@ from openalea.granap.distribution import Distribution
 # Old field names still accepted, per model: {model class name: {old: new}}.
 # An old name is renamed (with a DeprecationWarning) wherever a block is read:
 # model construction, ``set_value`` and the raw dicts completed for an organ.
+_XYLEM_RENAMES = {"n_vascular_peak": "n_xylem_poles", "direction": "gradient_direction"}
 FIELD_RENAMES: Dict[str, Dict[str, str]] = {
-    "RootXylemParams": {"n_vascular_bundles": "n_metaxylem"},
+    "RootXylemParams": {**_XYLEM_RENAMES, "xylem_shape": "xylem_layout",
+                        "n_vascular_bundles": "n_metaxylem",
+                        "protoxylem_cluster_width": "protoxylem_width",
+                        "protoxylem_cluster_height": "protoxylem_height"},
+    "DicotXylemParams": dict(_XYLEM_RENAMES),
+    "DicotCambiumParams": {"visible_distance": "max_radius"},
+    "DicotSecondaryXylemParams": {"prop_stele": "vessel_sector_fraction",
+                                  "prop_vessel_ring": "vessel_fraction",
+                                  "n_ring": "n_rings"},
+    "DicotSecondaryPhloemParams": {"height": "thickness",
+                                   "alive_distance": "alive_thickness",
+                                   "companion_diameter": "companion_cell_diameter",
+                                   "companion_width": "companion_cell_width"},
+    "DicotMedullaryRaysParams": {"n_medullar": "n_rays", "n_medullar_rate": "ray_rate",
+                                 "start_radius": "start_fraction",
+                                 "start_radius_sd": "start_fraction_sd"},
+    "VascularBundleParams": {"focus_exponent": "exponent"},
 }
+
+# Old block names still accepted: {old: new}.
+BLOCK_RENAMES: Dict[str, str] = {"medullar_rays": "medullary_rays"}
+
+
+def new_block_name(name: Any) -> Any:
+    """The current name of block ``name`` (with a DeprecationWarning if it was renamed)."""
+    new = BLOCK_RENAMES.get(name) if isinstance(name, str) else None
+    if new is None:
+        return name
+    warnings.warn(f"block '{name}' is now called '{new}'", DeprecationWarning, stacklevel=3)
+    return new
 
 
 def _old_name_wins(clsname: str, old: str, data: Dict[str, Any]) -> bool:
@@ -30,7 +59,8 @@ def _old_name_wins(clsname: str, old: str, data: Dict[str, Any]) -> bool:
     written before the merge carries both, so the layout says which was used.
     Otherwise the new name wins."""
     if clsname == "RootXylemParams" and old == "n_vascular_bundles":
-        return data.get("xylem_shape", "default") != "arch"
+        layout = data.get("xylem_layout", data.get("xylem_shape", "default"))
+        return layout != "arch"
     return False
 
 
@@ -299,8 +329,8 @@ class VascularBundleParams(BaseParams):
     # -- envelope -----------------------------------------------------------
     width            : float = Field(default=0.12, ge=0.00001, title="Envelope Width",  description="Tangential extent of the bundle envelope (mm).")
     height           : float = Field(default=0.18, ge=0.00001, title="Envelope Height", description="Radial extent of the bundle envelope (mm).")
-    shape            : Literal["ellipse", "circle", "focus_ellipse", "egg"] = Field(default="ellipse", title="Envelope Shape", description="Envelope outline. 'circle' is natural for concentric bundles; 'focus_ellipse' is a superellipse (fuller/pointier flanks via focus_exponent); 'egg' is a teardrop whose wider lobe is offset toward one pole via egg_waist.")
-    focus_exponent   : float = Field(default=4.0, ge=0.5, title="Focus Ellipse Exponent", description="shape='focus_ellipse' only: superellipse exponent. 2 = classic ellipse; >2 = fuller/blunter flanks; <2 = pointier toward a diamond. Keeps the width/height bounding box fixed.")
+    shape            : Literal["ellipse", "circle", "focus_ellipse", "egg"] = Field(default="ellipse", title="Envelope Shape", description="Envelope outline. 'circle' is natural for concentric bundles; 'focus_ellipse' is a superellipse (fuller/pointier flanks via exponent); 'egg' is a teardrop whose wider lobe is offset toward one pole via egg_waist.")
+    exponent         : float = Field(default=4.0, ge=0.5, title="Focus Ellipse Exponent", description="shape='focus_ellipse' only: superellipse exponent. 2 = classic ellipse; >2 = fuller/blunter flanks; <2 = pointier toward a diamond. Keeps the width/height bounding box fixed.")
     egg_waist        : float = Field(default=0.6, gt=0.0, lt=1.0, title="Egg Waist", description="shape='egg' only: radial fraction of the envelope on the outer (phloem-pole) side of the widest point. 0.5 = symmetric; >0.5 puts the fatter lobe toward the organ surface (phloem), <0.5 toward the centre (protoxylem).")
     phloem_outward   : bool  = Field(default=True, title="Phloem Outward", description="True (default) = phloem faces the organ surface, xylem faces the centre (normal orientation); False flips it.")
     # -- banded layout (collateral / bicollateral): radial shares, auto-normalised
@@ -486,11 +516,11 @@ def _size_gradient_fields(*, gradient_inflection: float, gradient_steepness: flo
     }
 
 
-def _xylem_star_fields(*, n_vascular_peak: int, radius_valley_side: float, radius_peak_side: float,
+def _xylem_star_fields(*, n_xylem_poles: int, radius_valley_side: float, radius_peak_side: float,
                        arc_peak_side: float, arc_valley_side: float) -> Dict[str, Any]:
     """The star (actinostele / eustele) arm geometry - arm count + valley/peak radii + arcs."""
     return {
-        "n_vascular_peak":    (int,   Field(default=n_vascular_peak, ge=1, title="Number of Poles/Arms", description="Number of xylem star arms (poles), alternating with the phloem valleys.")),
+        "n_xylem_poles":    (int,   Field(default=n_xylem_poles, ge=1, title="Number of Poles/Arms", description="Number of xylem star arms (poles), alternating with the phloem valleys.")),
         "radius_valley_side": (float, Field(default=radius_valley_side, ge=0.00001, title="Valley Radius", description="Valley-side radius of the star arms from the centre.")),
         "radius_peak_side":   (float, Field(default=radius_peak_side, ge=0.00001, title="Peak Radius", description="Peak-side (arm-tip) radius of the star arms from the centre.")),
         "arc_peak_side":      (float, Field(default=arc_peak_side, ge=0.00001, title="Arc Length at Peak", description="Arc length of each arm at radius_peak_side (peak width).")),
@@ -507,7 +537,7 @@ def _vessel_packing_fields(*, allow_ellipse: bool, ellipse_max_aspect: float = 2
         "ellipse_max_aspect": (float, Field(default=ellipse_max_aspect, ge=1.0, title="Ellipse Max Aspect", description="Maximum major/minor axis ratio for ellipse vessels.")),
         "packing_strategy":   (Literal["space", "target"], Field(default=packing_strategy, title="Packing Strategy", description="'space' = space-first Apollonian fill; 'target' = size-first gradient-driven radial fill.")),
         "first_vessel_shift": (float, Field(default=first_vessel_shift, ge=0.0, le=1.0, title="First Vessel Shift", description="Maximum random displacement of the first vessel as a fraction of its inscribed radius.")),
-        "direction":          (Optional[str], Field(default=direction, title="Packing Direction", description="Size gradient direction: 'center', 'edge', 'middle', or None (random).")),
+        "gradient_direction": (Optional[str], Field(default=direction, title="Gradient Direction", description="Size gradient direction: 'center', 'edge', 'middle', or None (random).")),
         "pith_radius":        (float, Field(default=pith_radius, ge=0.0, title="Pith Radius", description="Inner radius left free of vessels (0 = runs to the centre).")),
     }
 
@@ -519,14 +549,14 @@ _root_xylem_extra_fields: Dict[str, Any] = {
     "protoxylem_diameter_sd":  (float, Field(default=0.001, ge=0.0, title="Protoxylem Diameter SD", description="Standard deviation of protoxylem element diameter.")),
     "protoxylem_diameter_min": (float, Field(default=0.0, ge=0.0, title="Protoxylem Diameter (min)", description="Arch mode: smallest protoxylem diameter (outer edge of the band); 0 defaults to 0.4 * protoxylem_diameter.")),
     "protoxylem_diameter_distribution": _distribution_field("Protoxylem Diameter"),
-    "protoxylem_cluster_width":  (float, Field(default=0.015, ge=0.00001, title="Protoxylem Bundle Width", description="Tangential width of the protoxylem ellipse.")),
-    "protoxylem_cluster_height": (float, Field(default=0.01, ge=0.00001, title="Protoxylem Bundle Height", description="Radial height of the protoxylem ellipse.")),
+    "protoxylem_width":  (float, Field(default=0.015, ge=0.00001, title="Protoxylem Bundle Width", description="Tangential width of the protoxylem ellipse.")),
+    "protoxylem_height": (float, Field(default=0.01, ge=0.00001, title="Protoxylem Bundle Height", description="Radial height of the protoxylem ellipse.")),
     "protoxylem_band_depth":   (float, Field(default=0.0, ge=0.0, title="Protoxylem Band Depth", description="Arch mode: radial depth of the outer band holding the protoxylem chains + phloem; 0 defaults to 35%% of the span.")),
     "protoxylem_pole_width_inner": (float, Field(default=0.0, ge=0.0, title="Protoxylem Pole Width (inner)", description="Arch mode: tangential width of each protoxylem pole at its inner end; 0 defaults to 3 * protoxylem_diameter.")),
     "protoxylem_pole_width_outer": (float, Field(default=0.0, ge=0.0, title="Protoxylem Pole Width (outer)", description="Arch mode: tangential width of each protoxylem pole at its outer end; 0 defaults to 3 * protoxylem_diameter.")),
     "n_protoxylem":       (int,   Field(default=10, ge=0, title="Number of Protoxylem", description="Protoxylem bundle count, set directly. Independent of the metaxylem count: protoxylem poles are specified early at the root apex and metaxylem differentiate later, so the apex of a developmental series can carry protoxylem and phloem with no metaxylem left at all. 0 means no protoxylem (and no phloem).")),
-    "xylem_shape":        (Literal["default", "arch", "star"], Field(default="default", title="Xylem Shape", description="'default' = ring of discrete vessels; 'arch' = metaxylem ring + graded protoxylem chains + valley phloem; 'star' = actinostele arms with a radial size gradient.")),
-    "n_metaxylem":        (int,   Field(default=5, ge=0, title="Number of Metaxylem", description="Number of metaxylem vessels, in both the default and the arch layout. A vessel is a circle when it fits; when the vessels are too crowded it becomes a radial egg of the same area (allow_ellipse, up to ellipse_max_aspect), and past that cap it is shrunk with a warning. 0 is legal in the default layout: the apex of a developmental series can run out of metaxylem while still carrying protoxylem and phloem (see n_protoxylem). In the arch layout 0 means the same as n_vascular_peak (deprecated). Old name: n_vascular_bundles.")),
+    "xylem_layout":        (Literal["default", "arch", "star"], Field(default="default", title="Xylem Layout", description="'default' = ring of discrete vessels; 'arch' = metaxylem ring + graded protoxylem chains + valley phloem; 'star' = actinostele arms with a radial size gradient.")),
+    "n_metaxylem":        (int,   Field(default=5, ge=0, title="Number of Metaxylem", description="Number of metaxylem vessels, in both the default and the arch layout. A vessel is a circle when it fits; when the vessels are too crowded it becomes a radial egg of the same area (allow_ellipse, up to ellipse_max_aspect), and past that cap it is shrunk with a warning. 0 is legal in the default layout: the apex of a developmental series can run out of metaxylem while still carrying protoxylem and phloem (see n_protoxylem). In the arch layout 0 means the same as n_xylem_poles (deprecated). Old name: n_vascular_bundles.")),
     "outer_radius":       (float, Field(default=0.15, ge=0.00001, title="Outer Radius", description="Arch mode: radius of the pericycle side where the poles reach; capped at the stele radius.")),
 }
 
@@ -534,7 +564,7 @@ RootXylemParams = create_model("RootXylemParams", __base__=BaseParams,
     name=(str, "xylem"),
     **_vessel_sizing_fields(vessel_diameter=0.06, vessel_diameter_min=0.01, vessel_diameter_sd=0.005),
     **_size_gradient_fields(gradient_inflection=0.7, gradient_steepness=5.0),
-    **_xylem_star_fields(n_vascular_peak=5, radius_valley_side=0.05, radius_peak_side=0.22,
+    **_xylem_star_fields(n_xylem_poles=5, radius_valley_side=0.05, radius_peak_side=0.22,
                          arc_peak_side=0.03, arc_valley_side=0.03),
     **_vessel_packing_fields(allow_ellipse=True),
     **_root_xylem_extra_fields,
@@ -582,7 +612,7 @@ SteleDicotParams = _ground_region_params("SteleDicotParams", "stele",
 # root-only arch/protoxylem fields).
 DicotXylemParams = create_model("DicotXylemParams", __base__=BaseParams,
     name=(str, "xylem"),
-    **_xylem_star_fields(n_vascular_peak=3, radius_valley_side=0.1, radius_peak_side=0.22,
+    **_xylem_star_fields(n_xylem_poles=3, radius_valley_side=0.1, radius_peak_side=0.22,
                          arc_peak_side=0.03, arc_valley_side=0.05),
     **_vessel_sizing_fields(vessel_diameter=0.08, vessel_diameter_min=0.02, vessel_diameter_sd=0.002),
     **_size_gradient_fields(gradient_inflection=0.7, gradient_steepness=1.0),
@@ -612,7 +642,7 @@ class DicotCambiumParams(BundleCambiumParams):
     cell_width       : float = Field(default=0.02,   ge=0.00001, title="Cell Width",       description="Width of cambium cells (tangential).")
     n_layers         : int   = Field(default=2, ge=1, title="Cambium Layers", description="Stem: number of concentric cambium cell files. In the fascicular cambium strip and, under secondary growth, in the continuous cambium ring - a thicker meristematic zone reads as several cell layers.")
     # for primary growth
-    visible_distance : float = Field(default=0.8,  ge=0.0, title="Primary Visible Distance", description="Maximum radius at which primary cambium is differentiated. Cambium matures first in the valleys between xylem arms. Increase toward the stele edge for a more mature (complete ring) cambium.")
+    max_radius : float = Field(default=0.8,  ge=0.0, title="Primary Max Radius", description="Maximum radius at which primary cambium is differentiated. Cambium matures first in the valleys between xylem arms. Increase toward the stele edge for a more mature (complete ring) cambium.")
     radius_valley_side : float = Field(default=0.11,  ge=0.00001, title="Primary Valley Radius",   description="Valley-side radius of the cambium ring from the stele centre at primary growth.")
     radius_peak_side   : float = Field(default=0.28,  ge=0.00001, title="Primary Peak Radius",     description="Peak-side radius of the cambium star arms from the stele centre at primary growth. Should be close to the stele radius.")
     arc_peak_side       : float = Field(default=0.05,  ge=0.00001, title="Arc Length at Peak",       description="Arc length of each arm at radius_peak_side (peak width).")
@@ -630,8 +660,8 @@ class DicotSecondaryGrowthParams(BaseParams):
 
 class DicotSecondaryXylemParams(BaseParams):
     name                : str   = "secondary_xylem"
-    prop_stele          : float = Field(default=0.8,  ge=0.0, le=1.0, title="Proportion of Stele",       description="Angular fraction of each valley between xylem peaks that is occupied by a vessel pizza-slice zone (0-1). 1.0 means slices tile the full circle; 0.5 means each slice is half as wide. In the dicot stem this is the angular *cap* each secondary-xylem sector flares up to (see flare_angle).")
-    flare_angle         : float = Field(default=30.0, ge=0.0, le=90.0, title="Secondary Xylem Flare Angle", description="Dicot stem only. Tilt (degrees, from the radial direction) of each secondary-xylem sector's side edges: the sector starts at the vascular-bundle width against the primary xylem and flares outward at this angle until it reaches the prop_stele angular cap. So adjacent sectors stay separate near the pith and only merge into a continuous cylinder further out (0 = straight radial sides that never widen).")
+    vessel_sector_fraction          : float = Field(default=0.8,  ge=0.0, le=1.0, title="Vessel Sector Fraction",       description="Angular fraction of each valley between xylem peaks that is occupied by a vessel pizza-slice zone (0-1). 1.0 means slices tile the full circle; 0.5 means each slice is half as wide. In the dicot stem this is the angular *cap* each secondary-xylem sector flares up to (see flare_angle).")
+    flare_angle         : float = Field(default=30.0, ge=0.0, le=90.0, title="Secondary Xylem Flare Angle", description="Dicot stem only. Tilt (degrees, from the radial direction) of each secondary-xylem sector's side edges: the sector starts at the vascular-bundle width against the primary xylem and flares outward at this angle until it reaches the vessel_sector_fraction angular cap. So adjacent sectors stay separate near the pith and only merge into a continuous cylinder further out (0 = straight radial sides that never widen).")
     cell_diameter       : float = Field(default=0.015,  ge=0.00001, title="Cell Diameter",                description="Diameter of axial parenchyma cells that fill the non-vessel area inside each pizza-slice zone.")
     cell_width          : float = Field(default=0.015,  ge=0.00001, title="Cell Width",                   description="Tangential width of axial parenchyma cells.")
     vessel_diameter     : float = Field(default=0.1,  ge=0.00001, title="Vessel Diameter (max)",         description="Maximum secondary xylem vessel diameter (upper bound of the size gradient).")
@@ -646,9 +676,9 @@ class DicotSecondaryXylemParams(BaseParams):
     allow_ellipse       : bool  = Field(default=False, title="Allow Ellipse Vessels", description="If True, when a tight/elongated spot is too narrow for a target-diameter circle, fit an area-matched ellipse elongated along the spot instead of shrinking the vessel.")
     ellipse_max_aspect  : float = Field(default=2.0,   ge=1.0, title="Ellipse Max Aspect", description="Maximum major/minor axis ratio for ellipse vessels, so they don't become slivers.")
     packing_strategy    : Literal["space", "target"] = Field(default="space", title="Packing Strategy", description="'space' (default): space-first Apollonian fill. 'target': size-first gradient-driven radial fill (big vessels first at the gradient radius, ellipse if too narrow, then small cells fill the rest).")
-    n_ring              : int   = Field(default=1
+    n_rings              : int   = Field(default=1
                                         ,     ge=1,       title="Number of Rings",              description="Number of secondary xylem growth rings to generate.")
-    prop_vessel_ring    : float = Field(default=0.3,   ge=0.0, le=1.0, title="Proportion of Vessel Ring", description="Stop packing vessels when (total vessel area) / (pizza-slice zone area) reaches this fraction.")
+    vessel_fraction    : float = Field(default=0.3,   ge=0.0, le=1.0, title="Vessel Fraction", description="Stop packing vessels when (total vessel area) / (pizza-slice zone area) reaches this fraction.")
     must_be_adjacent    : bool  = Field(default=False, title="Must Be Adjacent",                         description="If True, each new vessel circle must be tangent to at least one already-placed circle (first circle is always placed freely).")
     parenchyma_diameter    : float = Field(default=0.025,  ge=0.00001, title="Parenchyma Diameter",      description="Mean cell diameter for ray parenchyma zones (angular gaps between pizza slices).")
     parenchyma_diameter_sd : float = Field(default=0.001, ge=0.0,     title="Parenchyma Diameter SD",   description="Standard deviation of ray parenchyma cell diameter.")
@@ -665,10 +695,10 @@ class DicotSecondaryPhloemParams(BaseParams):
                     "secondary growth crushes it; turn on to render it explicitly.")
 
     # -- Zone geometry ---------------------------------------------------------
-    height: float = Field(default=0.15, ge=0.00001, title="Phloem Height",
+    thickness: float = Field(default=0.15, ge=0.00001, title="Phloem Thickness",
         description="Radial thickness of the secondary phloem band, measured outward "
                     "from the secondary cambium contour. The band is the secondary "
-                    "cambium polygon buffered outward by this height; the medullar and "
+                    "cambium polygon buffered outward by this thickness; the medullary and "
                     "parenchyma rays carve it into trapezes.")
     top_width: float = Field(default=0.04, ge=0.00001, title="Phloem Tip Width",
         description="Tangential arc length of each phloem trapeze at its outer (top) "
@@ -677,14 +707,14 @@ class DicotSecondaryPhloemParams(BaseParams):
                     "near-rectangular arm. Only used when shape='trapeze'.")
 
     shape: Literal["trapeze", "band"] = Field(default="trapeze", title="Phloem Shape",
-        description="'trapeze' = one tapering arm per compartment between the medullar "
+        description="'trapeze' = one tapering arm per compartment between the medullary "
                     "rays (the botanical default; uses top_width). 'band' = a single "
                     "continuous ring, the whole secondary cambium buffered outward by "
-                    "height, with no per-compartment trapeze carving. Medullar-ray strips "
-                    "still subdivide the band when secondary medullar rays are configured.")
+                    "thickness, with no per-compartment trapeze carving. Medullary-ray strips "
+                    "still subdivide the band when secondary medullary rays are configured.")
 
     # -- Alive sieve zone ------------------------------------------------------
-    alive_distance: float = Field(default=0.1, ge=0.0, title="Alive Distance (mm)",
+    alive_thickness: float = Field(default=0.1, ge=0.0, title="Alive Thickness (mm)",
         description="Radial distance from the cambium boundary within which sieve "
                     "elements are alive and have companion cells. Beyond this they are dead.")
 
@@ -697,8 +727,8 @@ class DicotSecondaryPhloemParams(BaseParams):
         description="Stop packing sieve circles when their area reaches this fraction of the zone.")
 
     # -- Companion cells (one per living sieve element) ------------------------
-    companion_diameter: float = Field(default=0.01, ge=0.00001, title="Companion Cell Diameter")
-    companion_width:    float = Field(default=0.002, ge=0.00001, title="Companion Cell Width")
+    companion_cell_diameter: float = Field(default=0.01, ge=0.00001, title="Companion Cell Diameter")
+    companion_cell_width:    float = Field(default=0.002, ge=0.00001, title="Companion Cell Width")
 
     # -- Phloem parenchyma -----------------------------------------------------
     parenchyma_diameter: float = Field(default=0.012, ge=0.00001, title="Parenchyma Diameter")
@@ -739,7 +769,7 @@ class SecondaryCambiumParams(BaseParams):
     radius_peak_side   : float = Field(default=0.40,  ge=0.00001, title="Star Peak Radius", description="shape='star' only: the peak-side radius (on a root, the inner primary-xylem-peak side; must exceed the primary cambium radius so the secondary cambium encloses it).")
     arc_peak_side      : float = Field(default=0.20,  ge=0.00001, title="Arc Length at Peak",   description="shape='star' only: arc length at radius_peak_side (peak-side width of each arm).")
     arc_valley_side    : float = Field(default=0.10,  ge=0.00001, title="Arc Length at Valley",  description="shape='star' only: arc length at radius_valley_side (valley-side width of each arm).")
-    n_peaks            : int   = Field(default=0,      ge=0,       title="Star Peaks", description="shape='star' only: number of arms. 0 = follow the primary vascular pattern (root: n_vascular_peak; stem: a smooth default).")
+    n_peaks            : int   = Field(default=0,      ge=0,       title="Star Peaks", description="shape='star' only: number of arms. 0 = follow the primary vascular pattern (root: n_xylem_poles; stem: a smooth default).")
     ellipse_ratio      : float = Field(default=0.75,  gt=0.0, le=1.0, title="Ellipse Ratio", description="shape='ellipse' only: height/width of the cambium ellipse (1 = circle, <1 = flattened).")
 
     # Focus-ellipse (superellipse) contour.
@@ -751,16 +781,19 @@ class SecondaryCambiumParams(BaseParams):
         description="shape='focus_ellipse' with no profile: superellipse fullness (2 = plain ellipse, >2 = fuller flanks).")
 
 
-class DicotMedularRaysParams(BaseParams):
-    name               : str   = "medullar_rays"
-    n_medullar         : int   = Field(default=6,     ge=0,       title="Number of Medullar Rays",  description="Initial number of medullar rays present from the primary cambium. When allow_non_vascular is False they are distributed evenly within the vessel zones; when True they are distributed uniformly around the full circle. Additional rays that appear further out are set by n_medullar_rate.")
-    n_medullar_rate    : float = Field(default=0.0,   ge=0.0,     title="Medullar Ray Rate",        description="Rate of new medullar rays initiated per mm of radius across the secondary-xylem annulus, so ray density increases toward the periphery (as in real wood). E.g. 50 adds ~10 new rays every 0.2 mm. 0 disables it (fixed n_medullar).")
-    start_radius       : float = Field(default=0.0,   ge=0.0, le=1.0, title="New-Ray Start Radius", description="Fraction of the secondary-xylem annulus (0 = primary cambium, 1 = secondary cambium) at which rate-driven rays begin to appear.")
-    start_radius_sd    : float = Field(default=0.0,   ge=0.0,     title="New-Ray Start Radius SD",  description="Per-ray random jitter on the start radius of rate-driven rays, as a fraction of the annulus span, so new rays appear gradually rather than all at once.")
-    base_width         : float = Field(default=0.005, ge=0.00001, title="Base Width",               description="Constant tangential width of each medullar ray.")
-    cell_diameter      : float = Field(default=0.025, ge=0.00001, title="Cell Diameter",            description="Radial diameter of medullar ray cells.")
+class DicotMedullaryRaysParams(BaseParams):
+    name               : str   = "medullary_rays"
+    n_rays         : int   = Field(default=6,     ge=0,       title="Number of Medullary Rays",  description="Initial number of medullary rays present from the primary cambium. When allow_non_vascular is False they are distributed evenly within the vessel zones; when True they are distributed uniformly around the full circle. Additional rays that appear further out are set by ray_rate.")
+    ray_rate    : float = Field(default=0.0,   ge=0.0,     title="Medullary Ray Rate",        description="Rate of new medullary rays initiated per mm of radius across the secondary-xylem annulus, so ray density increases toward the periphery (as in real wood). E.g. 50 adds ~10 new rays every 0.2 mm. 0 disables it (fixed n_rays).")
+    start_fraction       : float = Field(default=0.0,   ge=0.0, le=1.0, title="New-Ray Start Fraction", description="Fraction of the secondary-xylem annulus (0 = primary cambium, 1 = secondary cambium) at which rate-driven rays begin to appear.")
+    start_fraction_sd    : float = Field(default=0.0,   ge=0.0,     title="New-Ray Start Fraction SD",  description="Per-ray random jitter on the start radius of rate-driven rays, as a fraction of the annulus span, so new rays appear gradually rather than all at once.")
+    base_width         : float = Field(default=0.005, ge=0.00001, title="Base Width",               description="Constant tangential width of each medullary ray.")
+    cell_diameter      : float = Field(default=0.025, ge=0.00001, title="Cell Diameter",            description="Radial diameter of medullary ray cells.")
     cell_width         : float = Field(default=0.005, ge=0.00001, title="Cell Width",               description="Tangential width of each lane within the ray (determines number of lanes = base_width / cell_width).")
-    allow_non_vascular : bool  = Field(default=False,              title="Allow Non-Vascular Area", description="If True, medullar rays span the full annular zone. If False, rays are placed only within secondary xylem vessel zones.")
+    allow_non_vascular : bool  = Field(default=False,              title="Allow Non-Vascular Area", description="If True, medullary rays span the full annular zone. If False, rays are placed only within secondary xylem vessel zones.")
+
+
+DicotMedularRaysParams = DicotMedullaryRaysParams      # old class name
 
 # ===========================================================================
 # Needle anatomy defaults
@@ -1116,7 +1149,7 @@ def _build_bundle_field_meta() -> Dict[str, Dict[str, Any]]:
     # group -> (default active_when, [fields])
     groups: Dict[str, Any] = {
         "type":              (None, ["kind", "arrangement", "bundle_type", "concentric_type", "has_cambium"]),
-        "envelope":          (None, ["width", "height", "shape", "focus_exponent", "egg_waist", "phloem_outward"]),
+        "envelope":          (None, ["width", "height", "shape", "exponent", "egg_waist", "phloem_outward"]),
         "banded_layout":     (("bundle_type", _BANDED),
                               ["xylem_fraction", "phloem_fraction", "cambium_fraction", "inner_phloem_fraction", "inner_cambium"]),
         "concentric_layout": (("bundle_type", {"concentric"}), ["core_width", "core_height"]),
@@ -1142,7 +1175,7 @@ def _build_bundle_field_meta() -> Dict[str, Dict[str, Any]]:
     gate: Dict[str, Any] = {
         "concentric_type": ("bundle_type", {"concentric"}),
         "has_cambium":     ("bundle_type", _BANDED),
-        "focus_exponent":  ("shape", {"focus_ellipse"}),
+        "exponent":        ("shape", {"focus_ellipse"}),
         "egg_waist":       ("shape", {"egg"}),
         "inner_phloem_fraction": ("bundle_type", {"bicollateral"}),
         "inner_cambium":         ("bundle_type", {"bicollateral"}),
@@ -1257,8 +1290,8 @@ CORE_KNOBS: set = {
     "width", "height", "shape", "bundle_type", "has_cambium", "arrangement",
     "sheath", "prop_vessel", "n_bundles", "n_files",
     "vessel_diameter", "vessel_diameter_min", "sieve_diameter",
-    "n_vascular_peak", "n_metaxylem", "n_protoxylem",
-    "xylem_layout", "aerenchyma_proportion", "n_medullar", "n_ring",
+    "n_xylem_poles", "n_metaxylem", "n_protoxylem",
+    "xylem_layout", "aerenchyma_proportion", "n_rays", "n_rings",
 }
 
 
@@ -1415,6 +1448,7 @@ class OrganInputData(BaseModel):
         Prefer ``data[name]`` / ``data.name`` for typed access with autocomplete;
         this stays for callers that want the None-on-miss behaviour.
         """
+        name = new_block_name(name)
         for p in self.params:
             n = p.get("name") if isinstance(p, dict) else getattr(p, "name", None)
             if n == name:
@@ -1431,6 +1465,7 @@ class OrganInputData(BaseModel):
     def _nth(self, name: str, index: int = 0) -> Any:
         """The ``index``-th param entry named ``name`` (0 = the first); raises a
         KeyError when there is no such entry."""
+        name = new_block_name(name)
         entries = [p for p in self.params
                    if (p.get("name") if isinstance(p, dict) else getattr(p, "name", None)) == name]
         if index >= len(entries):
@@ -1528,7 +1563,7 @@ class OrganInputData(BaseModel):
 
     def set_values(self, name: str, **fields: Any) -> "OrganInputData":
         """Update several fields on one param entry in a single call; returns
-        ``self``.  ``data.set_values('xylem', n_vascular_peak=6, outer_radius=0.16)``."""
+        ``self``.  ``data.set_values('xylem', n_xylem_poles=6, outer_radius=0.16)``."""
         for field, value in fields.items():
             self.set_value(name, field, value)
         return self
@@ -1541,6 +1576,7 @@ class OrganInputData(BaseModel):
         the entry is how you opt a tissue out entirely. Removing an absent name is a
         no-op - the goal is simply "this param is not present".
         """
+        name = new_block_name(name)
         self.params = [
             p for p in self.params
             if (p.get("name") if isinstance(p, dict) else getattr(p, "name", None)) != name
@@ -1845,7 +1881,7 @@ class OrganInputData(BaseModel):
             PhellemParams(),
             PhellogenParams(),
             PhellodermParams(),
-            DicotMedularRaysParams(),
+            DicotMedullaryRaysParams(),
         ])
 
         data.set_value("secondary_growth", "value", True)
@@ -1924,22 +1960,22 @@ class OrganInputData(BaseModel):
             # Stem secondary xylem/phloem reuse the root's param sets, tuned smaller
             # for a stem (used only when secondary_growth.value is True).
             DicotSecondaryXylemParams(
-                prop_stele=0.85, flare_angle=30.0, n_ring=3,
+                vessel_sector_fraction=0.85, flare_angle=30.0, n_rings=3,
                 vessel_diameter=0.04, vessel_diameter_min=0.012,
-                vessel_diameter_sd=0.004, prop_vessel_ring=0.1,
+                vessel_diameter_sd=0.004, vessel_fraction=0.1,
                 cell_diameter=0.01, cell_width=0.01,
                 parenchyma_diameter=0.01, parenchyma_width=0.01,
             ),
-            # Secondary-xylem medullar rays (radial parenchyma files cutting the
-            # xylem sectors); density can grow outward via n_medullar_rate.
-            DicotMedularRaysParams(
-                n_medullar=16, base_width=0.01, cell_diameter=0.01,
+            # Secondary-xylem medullary rays (radial parenchyma files cutting the
+            # xylem sectors); density can grow outward via ray_rate.
+            DicotMedullaryRaysParams(
+                n_rays=16, base_width=0.01, cell_diameter=0.01,
                 cell_width=0.01, allow_non_vascular=False,
             ),
             DicotSecondaryPhloemParams(
-                height=0.08, top_width=0.04, alive_distance=0.05,
+                thickness=0.08, top_width=0.04, alive_thickness=0.05,
                 sieve_diameter=0.014, sieve_diameter_min=0.008,
-                companion_diameter=0.006, companion_width=0.006,
+                companion_cell_diameter=0.006, companion_cell_width=0.006,
                 parenchyma_diameter=0.01, parenchyma_width=0.01,
             ),
             VascularBundleParams(
@@ -2105,7 +2141,10 @@ def complete_params(params: List[Dict[str, Any]], organ: str, planttype: int) ->
     models = organ_block_models(organ, planttype)
     out = []
     for p in params:
-        cls = models.get(p.get("name"))
+        name = new_block_name(p.get("name"))
+        if name != p.get("name"):
+            p = {**p, "name": name}
+        cls = models.get(name)
         if cls is not None:
             p = rename_old_fields(cls.__name__, p)
         if cls is not None and any(k not in p for k in cls.model_fields):
@@ -2139,14 +2178,14 @@ PRIMARY_FIELDS: Dict[Tuple[str, int], Dict[str, Tuple[str, ...]]] = {
     },
     ("root", 2): {
         "stele": ("thickness", "cell_diameter"),
-        "xylem": ("n_vascular_peak", "radius_peak_side", "vessel_diameter"),
+        "xylem": ("n_xylem_poles", "radius_peak_side", "vessel_diameter"),
         "phloem": ("sieve_diameter",),
         "cambium": ("n_layers",),
         "secondary_growth": ("value",),
         "secondary_cambium": ("radius_valley_side",),
         "secondary_xylem": ("vessel_diameter",),
-        "secondary_phloem": ("height",),
-        "medullar_rays": ("n_medullar",),
+        "secondary_phloem": ("thickness",),
+        "medullary_rays": ("n_rays",),
         "cortex": ("n_layers",),
         "aerenchyma": ("aerenchyma_proportion",),
         "inter_cellular_spaces": ("smoothness",),
@@ -2170,8 +2209,8 @@ PRIMARY_FIELDS: Dict[Tuple[str, int], Dict[str, Tuple[str, ...]]] = {
         "secondary_growth": ("value",),
         "secondary_cambium": ("radius_valley_side",),
         "secondary_xylem": ("vessel_diameter",),
-        "secondary_phloem": ("height",),
-        "medullar_rays": ("n_medullar",),
+        "secondary_phloem": ("thickness",),
+        "medullary_rays": ("n_rays",),
         "cortex": ("n_layers",),
         "aerenchyma": ("aerenchyma_proportion",),
         "inter_cellular_spaces": ("smoothness",),
@@ -2210,7 +2249,7 @@ PRIMARY_FIELDS: Dict[Tuple[str, int], Dict[str, Tuple[str, ...]]] = {
 }
 
 # Blocks that only act under secondary growth (hidden by describe() when it is off).
-SECONDARY_BLOCKS = ("secondary_cambium", "secondary_xylem", "secondary_phloem", "medullar_rays")
+SECONDARY_BLOCKS = ("secondary_cambium", "secondary_xylem", "secondary_phloem", "medullary_rays")
 
 
 def organ_of(params: List[Dict[str, Any]]) -> Optional[Tuple[str, int]]:

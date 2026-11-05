@@ -102,7 +102,7 @@ def pack_xylem_vessels(cells, rng, zone: Polygon, sx: dict, cx: float, cy: float
     """
     packed = GeometryProcessor.pack_circles(
         zone,
-        proportion=sx["prop_vessel_ring"], direction="center",
+        proportion=sx["vessel_fraction"], direction="center",
         diameter_max=sx["vessel_diameter"], diameter_min=sx["vessel_diameter_min"],
         diameter_sd=sx["vessel_diameter_sd"], gradient_function=sx["gradient_function"],
         distribution=sx.get("vessel_diameter_distribution"),
@@ -126,11 +126,11 @@ def fill_secondary_xylem_sector(cells, rng, sector: Polygon, sx: dict,
     ``parenchyma`` (the stem ground-tissue tag) and hugs the vessels.
 
     Mirrors the dicot root's ``fit_secondary_xylem`` inner loop: the sector is first
-    cut by the medullar-ray corridors (``medullar_union``) into fragments, then each
+    cut by the medullary-ray corridors (``medullar_union``) into fragments, then each
     fragment is split into the ``annual_bands`` (growth rings) - a graded vessel pack
     per band, referenced to the band's ``(r_inner, r_outer)`` so the size gradient
     restarts each ring (small at the ring start, large toward its outer edge).  With
-    ``annual_bands=None`` (``n_ring`` = 1) the fragment is packed whole; with
+    ``annual_bands=None`` (``n_rings`` = 1) the fragment is packed whole; with
     ``medullar_union=None`` no ray cut is made.
     """
     next_id = start_id
@@ -192,30 +192,30 @@ def fill_ray_parenchyma(cells, ray_zone: Polygon, sx: dict,
 # ---------------------------------------------------------------------------
 
 def build_annual_bands(secondary_contour: Polygon, primary_contour: Polygon,
-                       n_ring: int):
+                       n_rings: int):
     """Radial growth-ring bands of the secondary-xylem annulus, following the
     secondary-cambium contour buffered inward in equal steps.  Returns a list of
-    ``(band_polygon, r_inner, r_outer)`` inner->outer, or ``None`` when ``n_ring<=1``.
+    ``(band_polygon, r_inner, r_outer)`` inner->outer, or ``None`` when ``n_rings<=1``.
     """
-    if n_ring <= 1:
+    if n_rings <= 1:
         return None
     _, _, sc_r = GeometryProcessor._chebyshev_center(secondary_contour)
     _, _, pc_r = GeometryProcessor._chebyshev_center(primary_contour)
-    step = max(sc_r - pc_r, 0.0) / n_ring
+    step = max(sc_r - pc_r, 0.0) / n_rings
     if step <= 0:
         return None
     bands = []
     prev = secondary_contour
-    for k in range(1, n_ring):
+    for k in range(1, n_rings):
         inner = secondary_contour.buffer(-k * step)
         bands.append((prev.difference(inner), sc_r - k * step, sc_r - (k - 1) * step))
         prev = inner
-    bands.append((prev, pc_r, sc_r - (n_ring - 1) * step))
+    bands.append((prev, pc_r, sc_r - (n_rings - 1) * step))
     return bands
 
 
 # ---------------------------------------------------------------------------
-# Medullar rays (ported from DicotRootAnatomy, adapted to sector centres)
+# Medullary rays (ported from DicotRootAnatomy, adapted to sector centres)
 # ---------------------------------------------------------------------------
 
 def radial_strip(cx: float, cy: float, theta: float, width: float,
@@ -271,21 +271,21 @@ def _new_ray_start_radii(rng, n_new: int, span_base: float, span: float,
 
 def build_medullar_ray_polygons(rng, annular_zone, vessel_zones, primary_contour,
                                 cx, cy, r_outer_wedge, r_outer, sector_thetas,
-                                half, prop_stele, mr, r_inner_min: float = 0.0) -> list:
-    """Constant-width radial-strip polygons for each medullar ray, adapted to the
+                                half, vessel_sector_fraction, mr, r_inner_min: float = 0.0) -> list:
+    """Constant-width radial-strip polygons for each medullary ray, adapted to the
     stem's secondary-xylem *sectors* (centred on ``sector_thetas`` with angular
     half-width ``half``).
 
-    ``n_medullar`` initial rays start at the primary ring; ``n_medullar_rate`` adds
+    ``n_rays`` initial rays start at the primary ring; ``ray_rate`` adds
     rays that start further out (density grows toward the periphery).  With
     ``allow_non_vascular`` False the rays live inside the vessel sectors (initial
     rays even per sector, rate-driven rays round-robin + bisected within a sector);
-    with True (or ``prop_stele`` >= 1) they span the full circle.  Returns a list of
+    with True (or ``vessel_sector_fraction`` >= 1) they span the full circle.  Returns a list of
     ``(polygon, theta_c)``.
     """
-    n_medullar = int(mr.get("n_medullar", 0))
-    rate = float(mr.get("n_medullar_rate", 0.0))
-    if n_medullar <= 0 and rate <= 0.0:
+    n_rays = int(mr.get("n_rays", 0))
+    rate = float(mr.get("ray_rate", 0.0))
+    if n_rays <= 0 and rate <= 0.0:
         return []
 
     base_width = float(mr.get("base_width", 0.005))
@@ -298,10 +298,10 @@ def build_medullar_ray_polygons(rng, annular_zone, vessel_zones, primary_contour
 
     _, _, pc_r = GeometryProcessor._chebyshev_center(primary_contour)
     annulus = max(r_outer - pc_r, 0.0)
-    span_base = pc_r + float(mr.get("start_radius", 0.0)) * annulus
+    span_base = pc_r + float(mr.get("start_fraction", 0.0)) * annulus
     span = max(r_outer - span_base, 0.0)
     n_new = int(round(rate * span)) if rate > 0.0 else 0
-    sd_mm = float(mr.get("start_radius_sd", 0.0)) * annulus
+    sd_mm = float(mr.get("start_fraction_sd", 0.0)) * annulus
 
     if allow_non_vascular:
         clip_zone = annular_zone
@@ -312,9 +312,9 @@ def build_medullar_ray_polygons(rng, annular_zone, vessel_zones, primary_contour
         clip_zone = unary_union(valid)
 
     rays = []
-    if allow_non_vascular or prop_stele >= 1.0:
-        initial = ([2.0 * np.pi * k / n_medullar for k in range(n_medullar)]
-                   if n_medullar > 0 else [])
+    if allow_non_vascular or vessel_sector_fraction >= 1.0:
+        initial = ([2.0 * np.pi * k / n_rays for k in range(n_rays)]
+                   if n_rays > 0 else [])
         rays.extend((th, 0.0) for th in initial)
         occupied = sorted(t % (2.0 * np.pi) for t in initial)
         for r_j in _new_ray_start_radii(rng, n_new, span_base, span, sd_mm, pc_r, r_outer):
@@ -323,8 +323,8 @@ def build_medullar_ray_polygons(rng, annular_zone, vessel_zones, primary_contour
             occupied.sort()
             rays.append((th, r_j))
     else:
-        rays_pp = n_medullar // n_sectors
-        extra = n_medullar % n_sectors
+        rays_pp = n_rays // n_sectors
+        extra = n_rays % n_sectors
         slice_bounds = []
         for pk in range(n_sectors):
             theta_zone = sector_thetas[pk]
@@ -355,8 +355,8 @@ def build_medullar_ray_polygons(rng, annular_zone, vessel_zones, primary_contour
 
 def prepare_medullar_rays(cells, rng, annular_zone, vessel_zones, primary_contour,
                           cx, cy, r_outer_wedge, r_outer, sector_thetas, half,
-                          prop_stele, cambium_cell_diameter, mr, r_inner_min: float = 0.0):
-    """Build the medullar-ray corridors (before vessel packing so they can cut the
+                          vessel_sector_fraction, cambium_cell_diameter, mr, r_inner_min: float = 0.0):
+    """Build the medullary-ray corridors (before vessel packing so they can cut the
     vessel sectors) and clear cambium seeds inside them.  Returns
     ``(medullar_ray_polys, medullar_union)`` - ``([], None)`` when none requested.
 
@@ -364,11 +364,11 @@ def prepare_medullar_rays(cells, rng, annular_zone, vessel_zones, primary_contou
     start at this radius (a short margin outside the primary ring) so those cells are
     surrounded by dense secondary-xylem parenchyma instead of ballooning into the
     sparse xylem interface (a Voronoi artifact)."""
-    if int(mr.get("n_medullar", 0)) <= 0 and float(mr.get("n_medullar_rate", 0.0)) <= 0.0:
+    if int(mr.get("n_rays", 0)) <= 0 and float(mr.get("ray_rate", 0.0)) <= 0.0:
         return [], None
     polys = build_medullar_ray_polygons(
         rng, annular_zone, vessel_zones, primary_contour, cx, cy,
-        r_outer_wedge, r_outer, sector_thetas, half, prop_stele, mr,
+        r_outer_wedge, r_outer, sector_thetas, half, vessel_sector_fraction, mr,
         r_inner_min=r_inner_min)
     if not polys:
         return polys, None
@@ -411,7 +411,7 @@ def seed_radial_cell(cells, cell_type, px, py, theta_mid, r, d_cell, lane_width,
 
 
 def fill_medullar_rays(cells, medullar_poly, theta_c, cx, cy, mr, start_id) -> int:
-    """Fill a medullar-ray corridor with ``medullar_ray`` cells, holding the
+    """Fill a medullary-ray corridor with ``medullar_ray`` cells, holding the
     tangential width constant at ``base_width`` at every radius (angular half-extent
     recomputed as ``base_width / (2 r)``)."""
     if medullar_poly is None or medullar_poly.is_empty:
@@ -613,7 +613,7 @@ def fill_phloem_zone(cells, rng, zone, alive: bool, cx: float, cy: float,
         if arm_zone.area < min_area:
             continue
         proportion = sp["prop_sieve"] * sp["sieve_diameter"] ** 2 / (
-            sp["sieve_diameter"] ** 2 + (sp["companion_diameter"] * sp["companion_width"]))
+            sp["sieve_diameter"] ** 2 + (sp["companion_cell_diameter"] * sp["companion_cell_width"]))
         packed = GeometryProcessor.pack_circles(
             arm_zone, proportion=proportion, direction=None,
             diameter_max=sp["sieve_diameter"], diameter_min=sp["sieve_diameter_min"],
@@ -622,7 +622,7 @@ def fill_phloem_zone(cells, rng, zone, alive: bool, cx: float, cy: float,
         )
         sieve_polys, sieve_centers, companion_polys = [], [], []
         combined_budget = sp["prop_sieve"] * arm_zone.area
-        comp_area_each = (np.pi * (sp["companion_diameter"] / 2) * (sp["companion_width"] / 2)) if alive else 0.0
+        comp_area_each = (np.pi * (sp["companion_cell_diameter"] / 2) * (sp["companion_cell_width"] / 2)) if alive else 0.0
         combined_area = 0.0
 
         for pcx, pcy, r in packed:
@@ -646,7 +646,7 @@ def fill_phloem_zone(cells, rng, zone, alive: bool, cx: float, cy: float,
 
         if alive and sieve_polys:
             sieve_union = unary_union(sieve_polys)
-            comp_d = max(sp["companion_diameter"] - voronoi_grow, sp["companion_width"])
+            comp_d = max(sp["companion_cell_diameter"] - voronoi_grow, sp["companion_cell_width"])
             for pcx, pcy, r in sieve_centers:
                 comp_r = comp_d / 2
                 theta0 = rng.uniform(0.0, 2 * np.pi)
@@ -669,7 +669,7 @@ def fill_phloem_zone(cells, rng, zone, alive: bool, cx: float, cy: float,
                     next_id += 1
                     for pt in border[1:]:
                         cells.add_cell(Cell.radial("companion cell", pt[0], pt[1],
-                                                   sp["companion_diameter"], gid, (cx, cy)))
+                                                   sp["companion_cell_diameter"], gid, (cx, cy)))
                     companion_polys.append(circle)
                     break
 

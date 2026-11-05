@@ -222,14 +222,14 @@ def build_collar() -> OrganInputData:
     c.set_value("stele", "cell_diameter",        0.012)
     c.set_value("stele", "cell_diameter_center", 0.018)
 
-    c.set_value("xylem", "xylem_shape",               "default")
+    c.set_value("xylem", "xylem_layout",               "default")
     c.set_value("xylem", "n_metaxylem",        META_COLLAR)
     c.set_value("xylem", "vessel_diameter",           0.036)
     c.set_value("xylem", "vessel_diameter_sd",        0.004)
     c.set_value("xylem", "n_protoxylem",              POLES_COLLAR)
     c.set_value("xylem", "protoxylem_diameter",       0.014)
-    c.set_value("xylem", "protoxylem_cluster_width",  0.020)
-    c.set_value("xylem", "protoxylem_cluster_height", 0.020)
+    c.set_value("xylem", "protoxylem_width",  0.020)
+    c.set_value("xylem", "protoxylem_height", 0.020)
 
     c.set_value("phloem", "sieve_diameter", 0.011)
     c.set_value("phloem", "cluster_width",  0.014)

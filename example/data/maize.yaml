@@ -11,8 +11,8 @@ set:
     vessel_diameter: 0.056
     vessel_diameter_sd: 0.006
     protoxylem_diameter: 0.016
-    protoxylem_cluster_width: 0.021
-    protoxylem_cluster_height: 0.021
+    protoxylem_width: 0.021
+    protoxylem_height: 0.021
     n_metaxylem: 4  # polyarch metaxylem ring
     n_protoxylem: 9  # protoxylem poles
   # Phloem bundles (between the xylem poles)

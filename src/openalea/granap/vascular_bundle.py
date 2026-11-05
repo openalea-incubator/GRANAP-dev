@@ -82,7 +82,7 @@ BUNDLE_SPEC_DEFAULTS: Dict[str, Any] = {
     "core_height": 0.05,
     "core_width": 0.05,
     "egg_waist": 0.6,
-    "focus_exponent": 4.0,
+    "exponent": 4.0,
     "has_cambium": True,
     "inner_cambium": True,
     "inner_phloem_fraction": 0.0,
@@ -122,7 +122,7 @@ BUNDLE_SPEC_DEFAULTS: Dict[str, Any] = {
 }
 
 BUNDLE_XYLEM_DEFAULTS: Dict[str, Any] = {
-    "direction": 'center',
+    "gradient_direction": 'center',
     "gradient_asymmetry": 1.0,
     "gradient_function": 'five_pl',
     "gradient_inflection": 0.5,
@@ -595,7 +595,7 @@ def _fill_xylem_packed(cells, rng, zone, cx, cy, xylem, bp, result) -> None:
         cells, rng, zone, "xylem", cx, cy,
         voronoi_grow=voronoi_grow, r_floor=p_diam * 0.4, n_border=25,
         proportion=bp["prop_vessel"],
-        direction=xylem["direction"],
+        direction=xylem["gradient_direction"],
         diameter_max=xylem["vessel_diameter"],
         diameter_min=xylem["vessel_diameter_min"],
         diameter_sd=xylem["vessel_diameter_sd"],
@@ -618,7 +618,7 @@ def _xylem_file_strips(zone, theta, n_files, half_width, rng, jitter):
     evenly-spaced tangential offset, overshooting the zone radially so it cuts all
     the way across.  ``jitter`` (0 = a rigid grid) perturbs each strip's tangential
     position and angle a little so the files don't read as mechanical rows.  Built
-    *before* the vessels - the medullar-ray idea - so the vessel packer fills the
+    *before* the vessels - the medullary-ray idea - so the vessel packer fills the
     compartments between them instead of one open blob.
     """
     if n_files <= 1:
@@ -652,7 +652,7 @@ def _xylem_file_strips(zone, theta, n_files, half_width, rng, jitter):
 
 
 def _fill_xylem_files(cells, rng, zone, cx, cy, theta, xylem, bp, result) -> None:
-    """Dicot xylem as endarch radial files (the medullar-ray idea, parenchyma-first).
+    """Dicot xylem as endarch radial files (the medullary-ray idea, parenchyma-first).
 
     Thin radial parenchyma strips are placed *before* the vessels and cut the xylem
     zone into ``n_xylem_files`` tangential compartments.  Each compartment is packed
@@ -1102,7 +1102,7 @@ def bundle_cambium_anchor(bp: dict) -> float:
     """
     bp = _with_defaults(bp, BUNDLE_SPEC_DEFAULTS)
     env = _local_envelope(bp["width"], bp["height"], bp["shape"],
-                          focus_exponent=bp["focus_exponent"],
+                          focus_exponent=bp["exponent"],
                           egg_waist=bp["egg_waist"])
     working, _ = _sheath_zones(env, bp)
     mode, spec = bundle_layout(bp)
@@ -1175,7 +1175,7 @@ def build_bundle(cells: CellManager, rng, cx: float, cy: float, theta: float,
     result = BundleResult()
     theta_deg = np.degrees(theta)
     env_local = _local_envelope(bp["width"], bp["height"], bp["shape"],
-                                focus_exponent=bp["focus_exponent"],
+                                focus_exponent=bp["exponent"],
                                 egg_waist=bp["egg_waist"])
 
     working, sheath_local = _sheath_zones(env_local, bp)

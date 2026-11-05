@@ -60,8 +60,8 @@ class MonocotRootAnatomy(RootAnatomy):
             "protoxylem_diameter":    float(xylem["protoxylem_diameter"]),
             "protoxylem_diameter_sd": float(xylem["protoxylem_diameter_sd"]),
             "protoxylem_diameter_distribution": xylem.get("protoxylem_diameter_distribution"),
-            "protoxylem_width":       float(xylem["protoxylem_cluster_width"]),
-            "protoxylem_height":      float(xylem["protoxylem_cluster_height"]),
+            "protoxylem_width":       float(xylem["protoxylem_width"]),
+            "protoxylem_height":      float(xylem["protoxylem_height"]),
             "n_metaxylem":            int(xylem["n_metaxylem"]),
             # Shared metaxylem shape rule (circle, radial egg, then shrink).
             "xylem_diameter_min":     float(xylem["vessel_diameter_min"]),
@@ -74,18 +74,18 @@ class MonocotRootAnatomy(RootAnatomy):
             "phloem_width":           float(phloem["cluster_width"]),
             "phloem_height":          float(phloem["cluster_height"]),
             "relative_phloem":        float(phloem["relative_distance"]),
-            "xylem_shape":            str(xylem["xylem_shape"]),
+            "xylem_layout":            str(xylem["xylem_layout"]),
         })
 
         # Primary phloem is built only when its param entry is present (opt-out).
         self.has_primary_phloem = self._has_param("phloem")
 
-        if self.vascular_params["xylem_shape"] == "star":
+        if self.vascular_params["xylem_layout"] == "star":
             # Star (actinostele) xylem: a star-shaped region packed with
             # size-graded vessels (shared base-class machinery), phloem in the
             # valleys.  Field names mirror the dicot xylem star.
             self.vascular_params.update({
-                "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+                "n_xylem_poles":           int(xylem["n_xylem_poles"]),
                 "inner_radius_xylem":        float(xylem["radius_valley_side"]),
                 "outer_radius_xylem":        float(xylem["radius_peak_side"]),
                 "arc_top_xylem":             float(xylem["arc_peak_side"]),
@@ -104,17 +104,17 @@ class MonocotRootAnatomy(RootAnatomy):
                 "xylem_ellipse_max_aspect":  float(xylem["ellipse_max_aspect"]),
                 "xylem_packing_strategy":    str(xylem["packing_strategy"]),
                 "xylem_first_vessel_shift":  float(xylem["first_vessel_shift"]),
-                "xylem_direction":           str(xylem["direction"]),
+                "xylem_direction":           str(xylem["gradient_direction"]),
             })
 
-        if self.vascular_params["xylem_shape"] == "arch":
+        if self.vascular_params["xylem_layout"] == "arch":
             self.vascular_params.update({
                 # Metaxylem ring geometry + size.
                 "xylem_diameter_max":        float(xylem["vessel_diameter"]),
                 "xylem_diameter_min":        float(xylem["vessel_diameter_min"]),
                 "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
                 "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
-                "n_vascular_peak":           int(xylem["n_vascular_peak"]),
+                "n_xylem_poles":           int(xylem["n_xylem_poles"]),
                 "outer_radius_xylem":        float(xylem["outer_radius"]),
                 "pith_radius":               float(xylem["pith_radius"]),
                 # Protoxylem chain (outer band) + its size gradient.
@@ -134,15 +134,15 @@ class MonocotRootAnatomy(RootAnatomy):
             if self.vascular_params["n_metaxylem"] == 0:
                 # Before the two counts were merged, 0 meant "one metaxylem per pole".
                 warnings.warn("arch layout: n_metaxylem = 0 now means the same as "
-                              "n_vascular_peak; set n_metaxylem explicitly",
+                              "n_xylem_poles; set n_metaxylem explicitly",
                               DeprecationWarning, stacklevel=2)
-                self.vascular_params["n_metaxylem"] = self.vascular_params["n_vascular_peak"]
+                self.vascular_params["n_metaxylem"] = self.vascular_params["n_xylem_poles"]
 
         if not self._has_param("xylem"):
             # No xylem block: no xylem, and so no vascular tissue at all (the
             # phloem strands are placed relative to the xylem poles).
             self.vascular_params["n_metaxylem"] = 0
-            self.vascular_params["n_vascular_peak"] = 0
+            self.vascular_params["n_xylem_poles"] = 0
 
     # ------------------------------------------------------------------
     # Vascular tissue
@@ -176,7 +176,7 @@ class MonocotRootAnatomy(RootAnatomy):
                            lambda: self.fit_phloem_protoxylem_elements(polygon),
                            produces=("phloem", "protoxylem"))
             return recipe
-        shape = self.vascular_params.get("xylem_shape", "default")
+        shape = self.vascular_params.get("xylem_layout", "default")
         if shape != "star" and self.vascular_params.get("n_metaxylem", 0) == 0:
             return recipe                       # no vascular bundles -> empty
         if shape == "star":
@@ -185,7 +185,7 @@ class MonocotRootAnatomy(RootAnatomy):
             # primary xylem), then phloem strands in the valleys between arms.
             # No cambium - the phloem is positioned relative to the xylem star's
             # valley radius (see _phloem_valley_zones).
-            if self.vascular_params.get("n_vascular_peak", 0) == 0:
+            if self.vascular_params.get("n_xylem_poles", 0) == 0:
                 return recipe                   # no xylem arms -> empty
             recipe.fill("xylem star", self._xylem_star_region(polygon),
                         strategy="packing", produces=("xylem", "stele"),
@@ -196,7 +196,7 @@ class MonocotRootAnatomy(RootAnatomy):
                            self._remove_stele_engulfed_by_xylem)
             if self.has_primary_phloem:
                 self._add_phloem_step(recipe, polygon)
-        elif self.vascular_params.get("xylem_shape", "default") == "arch":
+        elif self.vascular_params.get("xylem_layout", "default") == "arch":
             # Arch mode, built inside-out: (1) evenly-spaced metaxylem ring,
             # (2) a stele-cell sheath around each metaxylem, (3) a graded
             # protoxylem chain per pole directed to its nearest metaxylem.
@@ -244,7 +244,7 @@ class MonocotRootAnatomy(RootAnatomy):
         """
         p = self.vascular_params
         cx, cy = stele_polygon.centroid.x, stele_polygon.centroid.y
-        n_peaks = p["n_vascular_peak"]
+        n_peaks = p["n_xylem_poles"]
 
         width     = p["phloem_width"]
         height    = p["phloem_height"]
@@ -706,7 +706,7 @@ class MonocotRootAnatomy(RootAnatomy):
         self._warn_shrunk_metaxylem(ratios)
 
     def _fit_arch_protoxylem(self) -> None:
-        """Pack a graded protoxylem chain at each of the ``n_vascular_peak`` poles,
+        """Pack a graded protoxylem chain at each of the ``n_xylem_poles`` poles,
         each **directed to its nearest metaxylem**.
 
         Metaxylem and protoxylem are *not* forced onto the same arm.  For every
@@ -744,7 +744,7 @@ class MonocotRootAnatomy(RootAnatomy):
         w_outer = (p.get("protoxylem_pole_width_outer", 0.0) or d_max * 3.0)
         next_id = self.vascular_cells.next_group_id()
 
-        n = p["n_vascular_peak"]
+        n = p["n_xylem_poles"]
         for k in range(n):
             theta = 2.0 * np.pi * k / n
             tip = np.array([cx + outer_r * np.cos(theta), cy + outer_r * np.sin(theta)])
@@ -805,7 +805,7 @@ class MonocotRootAnatomy(RootAnatomy):
         cx, cy = self._xylem_gradient_center
         r_split = self._arch_split_r
         _, _, outer_r = self._arch_split_radius()
-        n = p["n_vascular_peak"]
+        n = p["n_xylem_poles"]
         sieve_d = p["phloem_diameter"]
 
         width, height = p["phloem_width"], p["phloem_height"]
