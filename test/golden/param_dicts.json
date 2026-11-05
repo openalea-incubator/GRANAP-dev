@@ -47,10 +47,9 @@
    "protoxylem_band_depth": 0.0,
    "protoxylem_pole_width_inner": 0.0,
    "protoxylem_pole_width_outer": 0.0,
-   "n_vascular_bundles": 5,
    "n_protoxylem": 10,
    "xylem_shape": "default",
-   "n_metaxylem": 0,
+   "n_metaxylem": 5,
    "outer_radius": 0.15
   },
   {
@@ -705,10 +704,9 @@
    "protoxylem_band_depth": 0.0,
    "protoxylem_pole_width_inner": 0.0,
    "protoxylem_pole_width_outer": 0.0,
-   "n_vascular_bundles": 5,
    "n_protoxylem": 10,
    "xylem_shape": "default",
-   "n_metaxylem": 0,
+   "n_metaxylem": 5,
    "outer_radius": 0.15
   },
   {

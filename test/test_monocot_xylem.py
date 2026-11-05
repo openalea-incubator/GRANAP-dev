@@ -174,7 +174,7 @@ def test_default_metaxylem_keeps_requested_size():
     data.set_value("stele", "cell_diameter", 0.012)
     data.set_value("stele", "cell_diameter_center", 0.02)
     data.set_value("xylem", "xylem_shape", "default")
-    data.set_value("xylem", "n_vascular_bundles", 6)
+    data.set_value("xylem", "n_metaxylem", 6)
     data.set_value("xylem", "n_protoxylem", 0)
     data.set_value("xylem", "vessel_diameter", 0.0388)
     data.set_value("xylem", "vessel_diameter_sd", 0.0128)
@@ -212,7 +212,7 @@ def test_default_two_metaxylem():
     """Default mode with 2 metaxylem: both exist, opposite each other."""
     data = OrganInputData.for_root()
     data.set_value("xylem", "xylem_shape", "default")
-    data.set_value("xylem", "n_vascular_bundles", 2)
+    data.set_value("xylem", "n_metaxylem", 2)
     root = RootAnatomy(data, seed=SEED)
     root.generate_cells()
     meta = [c.polygon for c in root.all_cells.cells if c.type == "metaxylem"]
@@ -228,3 +228,112 @@ def test_metaxylem_positions_two():
     assert len(pts) == 2
     assert np.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) > 0.1
 
+
+
+# -- one metaxylem rule for both layouts ---------------------------------------
+# A vessel is a circle when it fits; crowded, a radial egg of the same area (up
+# to ellipse_max_aspect); past that cap it is shrunk, with a warning.
+
+def _crowded_root(shape: str, **xylem) -> RootAnatomy:
+    data = OrganInputData.for_root()
+    data.set_value("xylem", "xylem_shape", shape)
+    data.set_value("xylem", "n_metaxylem", xylem.pop("n_metaxylem", 12))
+    for field, value in xylem.items():
+        data.set_value("xylem", field, value)
+    root = RootAnatomy(data, seed=SEED)
+    root.generate_cells()
+    return root
+
+
+def _vessels(root: RootAnatomy, n: int):
+    if root.vascular_params["xylem_shape"] == "arch":
+        return root._arch_meta_polys
+    return root.vascular_polygons[:n]
+
+
+def _aspect(poly) -> float:
+    r = poly.minimum_rotated_rectangle
+    x, y = r.exterior.coords.xy
+    sides = sorted({round(np.hypot(x[i + 1] - x[i], y[i + 1] - y[i]), 9) for i in range(4)})
+    return sides[-1] / sides[0]
+
+
+def test_crowded_default_metaxylem_become_eggs_of_the_drawn_area():
+    """16 vessels of 0.06 mm in a 0.4 mm stele do not all fit as circles: they
+    become radial eggs that keep about the drawn area, where circles shrink."""
+    def mean_d(**xylem):
+        data = OrganInputData.for_root()
+        data.set_value("stele", "thickness", 0.4)
+        for field, value in dict(n_metaxylem=16, n_protoxylem=0,
+                                 ellipse_max_aspect=3.0, **xylem).items():
+            data.set_value("xylem", field, value)
+        root = RootAnatomy(data, seed=SEED)
+        root.generate_cells()
+        vessels = root.vascular_polygons[:16]
+        return np.mean([2 * np.sqrt(v.area / np.pi) for v in vessels]), vessels
+    eggs, vessels = mean_d()
+    circles, _ = mean_d(allow_ellipse=False)
+    assert abs(eggs - 0.06) < 0.004, eggs
+    assert eggs > circles + 0.003, (eggs, circles)
+    assert max(_aspect(v) for v in vessels) > 1.3, "expected elongated vessels"
+
+
+def test_crowded_metaxylem_do_not_overlap():
+    for shape in ("default", "arch"):
+        vessels = _vessels(_crowded_root(shape), 12)
+        assert len(vessels) == 12, shape
+        for i in range(12):
+            for j in range(i + 1, 12):
+                assert vessels[i].intersection(vessels[j]).area < 1e-9, (shape, i, j)
+
+
+def test_metaxylem_past_the_cap_shrink_with_a_warning(caplog):
+    with caplog.at_level("WARNING"):
+        root = _crowded_root("default", allow_ellipse=False)
+    assert "shrunk to fit" in caplog.text
+    vessels = _vessels(root, 12)
+    assert np.mean([2 * np.sqrt(v.area / np.pi) for v in vessels]) < 0.055
+
+
+def test_uncrowded_metaxylem_give_no_warning(caplog):
+    with caplog.at_level("WARNING"):
+        RootAnatomy(OrganInputData.for_root(), seed=SEED).generate_cells()
+    assert "shrunk to fit" not in caplog.text
+
+
+def test_arch_metaxylem_have_a_sheath():
+    root = make_arch_root(n_metaxylem=6)
+    assert len(root._arch_meta_polys) == 6
+    assert len(root._sheath_polygons) == 6
+
+
+def test_zero_metaxylem_in_the_default_layout_is_none():
+    data = OrganInputData.for_root()
+    data.set_value("xylem", "n_metaxylem", 0)
+    root = RootAnatomy(data, seed=SEED)
+    root.generate_cells()
+    assert not [c for c in root.all_cells.cells if c.type == "metaxylem"]
+
+
+def test_zero_metaxylem_in_the_arch_layout_follows_the_poles():
+    import pytest
+    with pytest.warns(DeprecationWarning, match="n_vascular_peak"):
+        root = make_arch_root(n_metaxylem=0, n_vascular_peak=7)
+    assert len(root._arch_meta_polys) == 7
+
+
+def test_old_metaxylem_count_name_is_still_accepted():
+    import pytest
+    from openalea.granap.input_data import RootXylemParams, complete_params
+    data = OrganInputData.for_root()
+    with pytest.warns(DeprecationWarning, match="n_metaxylem"):
+        data.set_value("xylem", "n_vascular_bundles", 7)
+    assert data["xylem"].n_metaxylem == 7
+    with pytest.warns(DeprecationWarning):
+        raw = complete_params([{"name": "xylem", "n_vascular_bundles": 4}], "root", 1)
+    assert raw[0]["n_metaxylem"] == 4 and "n_vascular_bundles" not in raw[0]
+    # A block written before the merge carries both counts; the layout says which.
+    with pytest.warns(DeprecationWarning):
+        assert RootXylemParams(n_vascular_bundles=3, n_metaxylem=0).n_metaxylem == 3
+    assert RootXylemParams(n_vascular_bundles=3, n_metaxylem=9,
+                           xylem_shape="arch").n_metaxylem == 9

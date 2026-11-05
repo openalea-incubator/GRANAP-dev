@@ -645,7 +645,7 @@ class RootSeries:
             # a section can keep them after the last metaxylem has gone. Their
             # count/size stays tunable via param_schedules (e.g.
             # "xylem.n_protoxylem", "phloem.sieve_diameter").
-            cfg.set_value("xylem", "n_vascular_bundles", len(prescribe))
+            cfg.set_value("xylem", "n_metaxylem", len(prescribe))
             root = RootAnatomy(cfg, seed=self.seed).prescribe_vessels(prescribe)
             gdf = root.generate_cells()
             sections.append({"length": length, "root": root, "gdf": gdf, "vessels": vset})

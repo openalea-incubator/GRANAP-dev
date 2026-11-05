@@ -223,7 +223,7 @@ def build_collar() -> OrganInputData:
     c.set_value("stele", "cell_diameter_center", 0.018)
 
     c.set_value("xylem", "xylem_shape",               "default")
-    c.set_value("xylem", "n_vascular_bundles",        META_COLLAR)
+    c.set_value("xylem", "n_metaxylem",        META_COLLAR)
     c.set_value("xylem", "vessel_diameter",           0.036)
     c.set_value("xylem", "vessel_diameter_sd",        0.004)
     c.set_value("xylem", "n_protoxylem",              POLES_COLLAR)

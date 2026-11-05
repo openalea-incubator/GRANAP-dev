@@ -33,7 +33,7 @@ SEED = 0
 
 # A wide stele with many metaxylem and a large spread, so the shape shows.
 STELE = {"thickness": 0.6, "cell_diameter": 0.009, "cell_diameter_center": 0.022}
-XYLEM = {"n_vascular_bundles": 12, "n_protoxylem": 12,
+XYLEM = {"n_metaxylem": 12, "n_protoxylem": 12,
          "vessel_diameter": 0.05, "vessel_diameter_sd": 0.015, "vessel_diameter_min": 0.01}
 
 # Hypothetical measured diameters (mm): two vessel classes.  Only their shape is

@@ -14,8 +14,54 @@ from openalea.granap.distribution import Distribution
 # Base config
 # ===========================================================================
 
+# Old field names still accepted, per model: {model class name: {old: new}}.
+# An old name is renamed (with a DeprecationWarning) wherever a block is read:
+# model construction, ``set_value`` and the raw dicts completed for an organ.
+FIELD_RENAMES: Dict[str, Dict[str, str]] = {
+    "RootXylemParams": {"n_vascular_bundles": "n_metaxylem"},
+}
+
+
+def _old_name_wins(clsname: str, old: str, data: Dict[str, Any]) -> bool:
+    """When a block carries both the old and the new name, which one to keep.
+
+    The root xylem used to have two metaxylem counts: ``n_vascular_bundles``
+    for the default layout and ``n_metaxylem`` for the arch layout.  A block
+    written before the merge carries both, so the layout says which was used.
+    Otherwise the new name wins."""
+    if clsname == "RootXylemParams" and old == "n_vascular_bundles":
+        return data.get("xylem_shape", "default") != "arch"
+    return False
+
+
+def rename_old_fields(clsname: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """``data`` with the old field names of model ``clsname`` renamed."""
+    renames = FIELD_RENAMES.get(clsname)
+    if not renames or not any(old in data for old in renames):
+        return data
+    data = dict(data)
+    for old, new in renames.items():
+        if old not in data:
+            continue
+        value = data.pop(old)
+        if new in data and not _old_name_wins(clsname, old, data):
+            continue
+        data[new] = value
+        warnings.warn(f"{data.get('name', clsname)}: '{old}' is now called '{new}'",
+                      DeprecationWarning, stacklevel=4)
+    return data
+
+
 class BaseParams(BaseModel):
     model_config = {"validate_assignment": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_old_names(cls, data):
+        """Old field names (``FIELD_RENAMES``) are still accepted."""
+        if isinstance(data, dict):
+            return rename_old_fields(cls.__name__, data)
+        return data
 
 
 def _distribution_field(label: str):
@@ -478,10 +524,9 @@ _root_xylem_extra_fields: Dict[str, Any] = {
     "protoxylem_band_depth":   (float, Field(default=0.0, ge=0.0, title="Protoxylem Band Depth", description="Arch mode: radial depth of the outer band holding the protoxylem chains + phloem; 0 defaults to 35%% of the span.")),
     "protoxylem_pole_width_inner": (float, Field(default=0.0, ge=0.0, title="Protoxylem Pole Width (inner)", description="Arch mode: tangential width of each protoxylem pole at its inner end; 0 defaults to 3 * protoxylem_diameter.")),
     "protoxylem_pole_width_outer": (float, Field(default=0.0, ge=0.0, title="Protoxylem Pole Width (outer)", description="Arch mode: tangential width of each protoxylem pole at its outer end; 0 defaults to 3 * protoxylem_diameter.")),
-    "n_vascular_bundles": (int,   Field(default=5, ge=0, title="Number of Vascular Bundles", description="Number of metaxylem vessels. 0 is legal: the apex of a developmental series can run out of metaxylem while still carrying protoxylem and phloem (see n_protoxylem).")),
     "n_protoxylem":       (int,   Field(default=10, ge=0, title="Number of Protoxylem", description="Protoxylem bundle count, set directly. Independent of the metaxylem count: protoxylem poles are specified early at the root apex and metaxylem differentiate later, so the apex of a developmental series can carry protoxylem and phloem with no metaxylem left at all. 0 means no protoxylem (and no phloem).")),
     "xylem_shape":        (Literal["default", "arch", "star"], Field(default="default", title="Xylem Shape", description="'default' = ring of discrete vessels; 'arch' = metaxylem ring + graded protoxylem chains + valley phloem; 'star' = actinostele arms with a radial size gradient.")),
-    "n_metaxylem":        (int,   Field(default=0, ge=0, title="Number of Metaxylem", description="Arch mode: metaxylem count in the central ring; 0 defaults to n_vascular_peak.")),
+    "n_metaxylem":        (int,   Field(default=5, ge=0, title="Number of Metaxylem", description="Number of metaxylem vessels, in both the default and the arch layout. A vessel is a circle when it fits; when the vessels are too crowded it becomes a radial egg of the same area (allow_ellipse, up to ellipse_max_aspect), and past that cap it is shrunk with a warning. 0 is legal in the default layout: the apex of a developmental series can run out of metaxylem while still carrying protoxylem and phloem (see n_protoxylem). In the arch layout 0 means the same as n_vascular_peak (deprecated). Old name: n_vascular_bundles.")),
     "outer_radius":       (float, Field(default=0.15, ge=0.00001, title="Outer Radius", description="Arch mode: radius of the pericycle side where the poles reach; capped at the stele radius.")),
 }
 
@@ -1212,7 +1257,7 @@ CORE_KNOBS: set = {
     "width", "height", "shape", "bundle_type", "has_cambium", "arrangement",
     "sheath", "prop_vessel", "n_bundles", "n_files",
     "vessel_diameter", "vessel_diameter_min", "sieve_diameter",
-    "n_vascular_peak", "n_vascular_bundles", "n_metaxylem", "n_protoxylem",
+    "n_vascular_peak", "n_metaxylem", "n_protoxylem",
     "xylem_layout", "aerenchyma_proportion", "n_medullar", "n_ring",
 }
 
@@ -1444,6 +1489,11 @@ class OrganInputData(BaseModel):
         entry = self._require(name) if index == 0 else self._nth(name, index)
         if isinstance(entry, BaseModel):
             fields = type(entry).model_fields
+            new = FIELD_RENAMES.get(type(entry).__name__, {}).get(field)
+            if new is not None:
+                warnings.warn(f"{name}: '{field}' is now called '{new}'",
+                              DeprecationWarning, stacklevel=2)
+                field = new
             if field not in fields:
                 raise AttributeError(
                     f"{name!r} has no field {field!r}. "
@@ -1468,6 +1518,7 @@ class OrganInputData(BaseModel):
         if not isinstance(entry, BaseModel):
             entry.update(fields)
             return
+        fields = rename_old_fields(type(entry).__name__, fields)
         unknown = set(fields) - set(type(entry).model_fields)
         if unknown:
             raise AttributeError(f"{name!r} has no field {sorted(unknown)}. "
@@ -1586,7 +1637,7 @@ class OrganInputData(BaseModel):
             "xylem": {
                 "cell_diameter": "protoxylem_diameter",
                 "max_size":      "vessel_diameter",
-                "n_files":       "n_vascular_bundles",
+                "n_files":       "n_metaxylem",
             },
             "aerenchyma": {
                 "proportion": "aerenchyma_proportion",
@@ -1619,7 +1670,7 @@ class OrganInputData(BaseModel):
             if child.tag == "xylem" and "ratio" in param_dict:
                 ratio = param_dict.pop("ratio")
                 if "n_protoxylem" not in param_dict:
-                    n_meta = param_dict.get("n_vascular_bundles", 0)
+                    n_meta = param_dict.get("n_metaxylem", 0)
                     param_dict["n_protoxylem"] = max(0, int(math.ceil(float(ratio) * float(n_meta))) - 1)
             raw[child.tag] = param_dict
             ordered_tags.append(child.tag)
@@ -2055,6 +2106,8 @@ def complete_params(params: List[Dict[str, Any]], organ: str, planttype: int) ->
     out = []
     for p in params:
         cls = models.get(p.get("name"))
+        if cls is not None:
+            p = rename_old_fields(cls.__name__, p)
         if cls is not None and any(k not in p for k in cls.model_fields):
             p = {**cls().model_dump(), **p}
         out.append(p)
@@ -2078,7 +2131,7 @@ def planttype_of(params: List[Dict[str, Any]], default: int) -> int:
 PRIMARY_FIELDS: Dict[Tuple[str, int], Dict[str, Tuple[str, ...]]] = {
     ("root", 1): {
         "stele": ("thickness", "cell_diameter"),
-        "xylem": ("n_vascular_bundles", "vessel_diameter", "n_protoxylem", "protoxylem_diameter"),
+        "xylem": ("n_metaxylem", "vessel_diameter", "n_protoxylem", "protoxylem_diameter"),
         "phloem": ("sieve_diameter",),
         "cortex": ("n_layers",),
         "aerenchyma": ("aerenchyma_proportion",),

@@ -210,10 +210,10 @@ def test_recipe_is_inspectable():
     stele = next(p["polygon"] for p in layers if p["name"] == "stele")
     recipe = root._vascular_recipe(stele)
     names = [name for name, _ in recipe.describe()]
-    assert names == ["arch metaxylem", "arch protoxylem", "arch phloem"]
+    assert names == ["arch metaxylem", "metaxylem sheath", "arch protoxylem", "arch phloem"]
     assert dict(recipe.describe())["arch phloem"] == ("phloem",)
     # plan() additionally reports each step's kind
-    assert [kind for _, kind, _ in recipe.plan()] == ["special", "special", "special"]
+    assert [kind for _, kind, _ in recipe.plan()] == ["special"] * 4
 
 
 def test_recipe_plan_reports_kinds_and_renders():
@@ -237,11 +237,11 @@ def test_recipe_plan_reports_kinds_and_renders():
 def test_organ_default_recipes_are_empty():
     # The base Organ scaffold gives a no-op recipe; root organs have no
     # organ-specific tissue, and a stele with no vascular bundles -> empty
-    # vascular recipe.  n_vascular_bundles=0 is not settable through the pydantic
+    # vascular recipe.  n_metaxylem=0 is not settable through the pydantic
     # params (ge=1), so trigger the guard directly on the parsed vascular_params.
     data = OrganInputData.for_root()
     root = RootAnatomy(data, seed=SEED)
-    root.vascular_params["n_vascular_bundles"] = 0
+    root.vascular_params["n_metaxylem"] = 0
     assert len(root._vascular_recipe(Polygon())) == 0
     assert len(root._organ_recipe()) == 0
 

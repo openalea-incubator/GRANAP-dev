@@ -59,7 +59,8 @@ ignored.
 | `transfusion_tissue.tracheids_diameter` | tracheid diameter | `tracheid_diameter` |
 | `transfusion_tissue.transfusion_tracheids_ratio` | share of tracheids | `tracheid_fraction` |
 
-**1a. The two metaxylem counts of the root.** In the default mode the count is
+**1a. The two metaxylem counts of the root.** (Done: merged into one
+`n_metaxylem`, see section 11.) In the default mode the count is
 `n_vascular_bundles` (default 5); in the arch mode it is `n_metaxylem` (default
 0, meaning "same as `n_vascular_peak`"). Merging them into one `n_metaxylem`
 needs a rule for the arch default. Options: keep both with clear names
@@ -237,3 +238,107 @@ inputs breaks; the golden test would change (new keys) and is updated with
 
 Each step: same cells in the preset snapshot, full test suite, old names still
 accepted (one test per alias).
+
+## 11. Plan: one metaxylem rule for the monocot root
+
+Status: done, 2026-11-05 (decisions: the egg grows inward from the circle's
+outer edge; past the cap the vessel shrinks with a warning; the arch layout has
+the sheath too). See "Result" at the end of this section.
+
+**Goal.** The monocot root has one way to place its metaxylem, used by both
+protoxylem/phloem layouts. The layout choice stays: `default` (protoxylem and
+phloem bundles alternating in an outer band, for species with poles at fixed
+places) and `arch` (graded protoxylem chains running to the metaxylem, phloem in
+the valleys). One count, `n_metaxylem`.
+
+**Today.**
+
+| | `default` | `arch` |
+|---|---|---|
+| count | `n_vascular_bundles` (default 5; 0 = none) | `n_metaxylem` (0 = `n_vascular_peak`) |
+| where | one vessel per wedge of the stele, at the wedge's deepest point (n = 1: the centre) | evenly on one ring, outer edge at the protoxylem band (`outer_radius`, `protoxylem_band_depth`) |
+| too crowded | the circle shrinks until it fits, down to 20 % of the diameter, without a message | radial egg with the same area, up to `ellipse_max_aspect`; past the cap the vessels are placed anyway and may touch |
+| size floor | 0.1 x `vessel_diameter` (hard-coded) | `vessel_diameter_min` |
+| sheath | a ring of stele cells around each vessel | none |
+
+Measured over 5 seeds, the default-layout examples are hardly crowded today: the
+worst vessel is shrunk to 0.94 of its drawn size (maize B73), 0.98 (wheat), 1.0
+(preset, XML root, maize, wheat WATDE).
+
+**The shared rule, per vessel.**
+
+1. Draw the diameter (`vessel_diameter`, `_sd`, `_distribution`), floor
+   `vessel_diameter_min` in both layouts.
+2. A circle if it fits its slot.
+3. Otherwise, if `allow_ellipse`, a radial egg with the same area, up to
+   `ellipse_max_aspect`.
+4. Past the cap, shrink to fit, with a warning naming the count and diameter.
+
+**What stays per layout:** where the vessels sit (the default layout keeps
+today's wedge positions, so an uncrowded root keeps its cells; the arch layout
+keeps its ring), and the sheath (default: yes, arch: no).
+
+**Count.** `n_metaxylem` in both layouts, default 5, 0 = no metaxylem (the apex
+of a developmental series needs this). `n_vascular_bundles` stays accepted as
+the old name. An old arch input with `n_metaxylem` 0 or absent keeps its meaning
+(same as `n_vascular_peak`), converted when the block is read, with a
+deprecation warning; `iris.yaml` writes `n_metaxylem: 19` explicitly.
+
+**Code.**
+
+- `root_monocot_class.py`: one `_place_metaxylem` doing steps 1 to 4, given
+  the vessel positions. `fit_metaxylem_elements` / `vascular_elements_in_slice`
+  and the egg loop of `_fit_arch_metaxylem` call it. `metaxylem_positions` (used
+  by the developmental series) keeps returning the default-layout positions.
+- `input_data.py`: `RootXylemParams.n_metaxylem` (default 5, new description),
+  the old-name and arch-zero conversion, `from_xml` `n_files -> n_metaxylem`,
+  `PRIMARY_FIELDS`.
+- `root_series.py`, `example/data/*.yaml`, the examples, the tests, the golden
+  dicts.
+
+**Checks.**
+
+- Snapshot before and after. Expected: the same cells for every uncrowded case
+  (the preset, maize, wheat WATDE, the XML root); small changes where a vessel
+  was shrunk (maize B73, wheat on some seeds) and for iris if it reached the cap.
+- Before/after images of the preset, maize, maize B73, wheat, wheat WATDE, iris
+  and the XML root, for you to look at before anything is committed.
+- New tests: a crowded default root (the preset with 12 metaxylem) gives eggs
+  with the drawn area, not shrunken circles; no two vessels overlap; past the
+  cap the vessels shrink and a warning is given; `n_metaxylem` 0 gives none in
+  both layouts; the old names still work.
+
+**To decide.**
+
+1. Egg in the default layout: keep its outer edge where the circle's was and
+   grow inward (as the arch does), or keep its centre?
+2. Past the cap: shrink with a warning (proposed), or let vessels touch as the
+   arch does today?
+3. Sheath: keep it per layout (proposed), or give the arch a sheath too?
+
+**Result.**
+
+- Uncrowded roots build the same cells as before: the preset, the XML root,
+  maize, wheat WATDE (seeds 0 and 1), and every preset of the snapshot.
+- Changed: maize B73 seed 0 and wheat seed 0 (a vessel that was shrunk is now an
+  egg); wheat seed 1 (the old sheath put stele seeds inside the neighbouring
+  vessel; sheath seeds inside any vessel are now skipped); iris (sheath, eggs
+  that keep their area); crowded cases (eggs instead of shrunken circles, no
+  overlap; the arch eggs used to overlap near the centre).
+- Two details: a vessel's border seeds are no wider apart than the sheath cells
+  (at least 25; the plain circles of the default layout keep their 25 seeds, so
+  they do not change), and the arch phloem keeps half a sieve element from the
+  vessels but only has to stay out of the sheath rings.
+- Crowded vessels keep half a sheath gap from their neighbour's slot, so one
+  row of sheath cells always sits between two crowded vessels (the old arch
+  gap was 1/8 of a cell, too narrow for a sheath). Uncrowded circles of the
+  default layout are not changed, so two of them can still touch, as before.
+- Not every crowded root can keep its area. In the preset stele (0.27 mm),
+  12 vessels of 0.06 mm reach 0.043 mm as eggs (circles alone: 0.037 mm); in a
+  0.4 mm stele, 16 vessels keep 0.058 mm as eggs (circles: 0.052 mm). The
+  warning says when a vessel is shrunk.
+- The rule is applied per vessel (agreed 2026-11-05): in one root the largest
+  vessels can be eggs while the smaller ones stay circles. A vessel cannot use
+  room left free in its neighbour's slot.
+- Question 1a is answered by the merge: one `n_metaxylem`.
+

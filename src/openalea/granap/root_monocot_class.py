@@ -8,6 +8,7 @@ dispatches to this class when ``planttype == 1``.
 """
 
 import logging
+import warnings
 
 import numpy as np
 from typing import List, Dict, Any
@@ -61,7 +62,11 @@ class MonocotRootAnatomy(RootAnatomy):
             "protoxylem_diameter_distribution": xylem.get("protoxylem_diameter_distribution"),
             "protoxylem_width":       float(xylem["protoxylem_cluster_width"]),
             "protoxylem_height":      float(xylem["protoxylem_cluster_height"]),
-            "n_vascular_bundles":     int(xylem["n_vascular_bundles"]),
+            "n_metaxylem":            int(xylem["n_metaxylem"]),
+            # Shared metaxylem shape rule (circle, radial egg, then shrink).
+            "xylem_diameter_min":     float(xylem["vessel_diameter_min"]),
+            "xylem_allow_ellipse":    bool(xylem["allow_ellipse"]),
+            "xylem_ellipse_max_aspect": float(xylem["ellipse_max_aspect"]),
             "n_protoxylem":           int(xylem["n_protoxylem"]),
             "phloem_diameter":        float(phloem["sieve_diameter"]),
             "phloem_diameter_sd":     float(phloem["sieve_diameter_sd"]),
@@ -110,11 +115,8 @@ class MonocotRootAnatomy(RootAnatomy):
                 "xylem_diameter_sd":         float(xylem["vessel_diameter_sd"]),
                 "xylem_diameter_distribution":         xylem.get("vessel_diameter_distribution"),
                 "n_vascular_peak":           int(xylem["n_vascular_peak"]),
-                "n_metaxylem":               int(xylem["n_metaxylem"]),
                 "outer_radius_xylem":        float(xylem["outer_radius"]),
                 "pith_radius":               float(xylem["pith_radius"]),
-                "xylem_allow_ellipse":       bool(xylem["allow_ellipse"]),
-                "xylem_ellipse_max_aspect":  float(xylem["ellipse_max_aspect"]),
                 # Protoxylem chain (outer band) + its size gradient.
                 "protoxylem_diameter":       float(xylem["protoxylem_diameter"]),
                 "protoxylem_diameter_sd":    float(xylem["protoxylem_diameter_sd"]),
@@ -129,11 +131,17 @@ class MonocotRootAnatomy(RootAnatomy):
                 "xylem_gradient_asymmetry":  float(xylem["gradient_asymmetry"]),
                 "relative_phloem":           float(phloem["relative_distance"]),
             })
+            if self.vascular_params["n_metaxylem"] == 0:
+                # Before the two counts were merged, 0 meant "one metaxylem per pole".
+                warnings.warn("arch layout: n_metaxylem = 0 now means the same as "
+                              "n_vascular_peak; set n_metaxylem explicitly",
+                              DeprecationWarning, stacklevel=2)
+                self.vascular_params["n_metaxylem"] = self.vascular_params["n_vascular_peak"]
 
         if not self._has_param("xylem"):
             # No xylem block: no xylem, and so no vascular tissue at all (the
             # phloem strands are placed relative to the xylem poles).
-            self.vascular_params["n_vascular_bundles"] = 0
+            self.vascular_params["n_metaxylem"] = 0
             self.vascular_params["n_vascular_peak"] = 0
 
     # ------------------------------------------------------------------
@@ -155,7 +163,7 @@ class MonocotRootAnatomy(RootAnatomy):
         if getattr(self, "_prescribed_vessels", None) is not None:
             # Developmental series: the metaxylem are the prescribed (tracked) vessels;
             # the protoxylem + phloem are regenerated per section around them (untracked),
-            # reusing the same default-mode steps - their count follows n_vascular_bundles,
+            # reusing the same default-mode steps - their count follows n_metaxylem,
             # which the series sets to the metaxylem count for scaling.
             recipe.special("prescribed metaxylem",
                            lambda: self._place_prescribed_xylem(
@@ -169,7 +177,7 @@ class MonocotRootAnatomy(RootAnatomy):
                            produces=("phloem", "protoxylem"))
             return recipe
         shape = self.vascular_params.get("xylem_shape", "default")
-        if shape != "star" and self.vascular_params.get("n_vascular_bundles", 0) == 0:
+        if shape != "star" and self.vascular_params.get("n_metaxylem", 0) == 0:
             return recipe                       # no vascular bundles -> empty
         if shape == "star":
             # Star (actinostele) mode: a star-shaped xylem region packed with
@@ -195,6 +203,9 @@ class MonocotRootAnatomy(RootAnatomy):
             recipe.special("arch metaxylem",
                            lambda: self._fit_arch_metaxylem(polygon),
                            produces=("metaxylem",))
+            recipe.special("metaxylem sheath",
+                           lambda: self.fit_metaxylem_sheath(polygon),
+                           produces=("stele",))
             recipe.special("arch protoxylem",
                            lambda: self._fit_arch_protoxylem(),
                            produces=("protoxylem",))
@@ -325,7 +336,10 @@ class MonocotRootAnatomy(RootAnatomy):
         return out
 
     def fit_metaxylem_elements(self, polygon):
-        n_xylem_cells = self.vascular_params["n_vascular_bundles"]
+        """Default layout: one metaxylem per wedge of the stele, at the wedge's
+        deepest point (see :meth:`metaxylem_positions`), shaped by the shared rule
+        of :meth:`_metaxylem_shape`."""
+        n_xylem_cells = self.vascular_params["n_metaxylem"]
         if n_xylem_cells == 0:
             return
         elif n_xylem_cells == 1:
@@ -334,46 +348,143 @@ class MonocotRootAnatomy(RootAnatomy):
             slices = GeometryProcessor.pizza_slice(
                 polygon.buffer(-self.vascular_params["xylem_diameter"] / 4), n_xylem_cells
             )
-        cells_in_slices, list_xylem_polygons = self.vascular_elements_in_slice(slices)
+        cells_in_slices, list_xylem_polygons = self.vascular_elements_in_slice(
+            slices, polygon.centroid)
         self.vascular_cells = cells_in_slices
         self.vascular_polygons = list_xylem_polygons
 
-    def vascular_elements_in_slice(self, slices: List[Polygon]):
+    def vascular_elements_in_slice(self, slices: List[Polygon], organ_center=None):
+        """One metaxylem vessel per slice.  A vessel that fits is the circle
+        inscribed at the slice's deepest point (unchanged); a crowded one keeps
+        its outer edge there and grows inward as an egg of the same area."""
         list_xylem_polygons = []
         cells_in_slices = CellManager()
+        ratios = []
+        if organ_center is None:
+            organ_center = unary_union(slices).centroid
         for i_slice, slice in enumerate(slices):
             xylem_diameter = draw(
                 self.rng,
                 self.vascular_params["xylem_diameter"],
                 self.vascular_params["xylem_diameter_sd"],
-                self.vascular_params["xylem_diameter"] * 0.1, None,
+                self.vascular_params["xylem_diameter_min"], None,
                 self.vascular_params["xylem_diameter_distribution"],
             )
-
-            # Region: a single metaxylem vessel inscribed in the pizza slice.
-            # (One big vessel per slice - its cells are seeded along the vessel
-            # border, a bespoke fill that does not map onto the packing verbs.)
-            metaxylem = Tissue(
-                "metaxylem",
-                GeometryProcessor.fit_inner_ellipse(slice, xylem_diameter / 2)["polygon"],
-            )
-            # Seed ring drawn one sheath gap inside the vessel, so the wall between
-            # it and the sheath ring added by fit_metaxylem_sheath lands on the vessel
-            # outline (see seed_ring_inset).
-            inset = seed_ring_inset(xylem_diameter / 2, self._metaxylem_sheath_gap())
-            xylem_polygon_buff = GeometryProcessor.buffer_polygon(metaxylem.shape, -inset)
-            x, y = xylem_polygon_buff.exterior.coords.xy
-            center = metaxylem.shape.centroid
-            coords = np.column_stack((x, y))
-            coords = GeometryProcessor.resample_coords(coords, target_n_points=25)
-
-            for cell_border_pts in coords[1:]:
-                cells_in_slices.add_cell(Cell.radial(
-                    metaxylem.tag, cell_border_pts[0], cell_border_pts[1], xylem_diameter,
-                    i_slice, center, id_layer=i_slice,
-                ))
-            list_xylem_polygons.append(metaxylem.shape)
+            target_r = xylem_diameter / 2
+            fit = GeometryProcessor.fit_inner_ellipse(slice, target_r)
+            circle = min(fit["axes"]) >= target_r * (1.0 - 1e-9)
+            if circle:
+                shape, ratio = fit["polygon"], 1.0          # the circle fits
+            else:
+                # Crowded: the egg's outer tip is the outer edge of the largest
+                # circle at the slice's deepest point; it grows inward.
+                # Half a sheath gap from the slice edges leaves one row of sheath
+                # cells between two crowded neighbours.
+                room = self._largest_polygon(slice.buffer(-self._metaxylem_sheath_gap())) or slice
+                sx, sy, b_ins = GeometryProcessor._chebyshev_center(room)
+                ox, oy = organ_center.x, organ_center.y
+                theta = np.arctan2(sy - oy, sx - ox)
+                r_tip = np.hypot(sx - ox, sy - oy) + b_ins
+                shape, ratio = self._metaxylem_shape(
+                    target_r, b_ins, theta, r_tip, room, (ox, oy))
+                if shape is None:
+                    shape, ratio = fit["polygon"], (min(fit["axes"]) / target_r) ** 2
+                xylem_diameter = 2.0 * np.sqrt(shape.area / np.pi)
+            ratios.append(ratio)
+            self._seed_metaxylem(cells_in_slices, shape, xylem_diameter, i_slice,
+                                 id_layer=i_slice, fixed_seeds=circle)
+            list_xylem_polygons.append(shape)
+        self._warn_shrunk_metaxylem(ratios)
         return cells_in_slices, list_xylem_polygons
+
+    # ------------------------------------------------------------------
+    # Metaxylem shape rule shared by the default and arch layouts
+    # ------------------------------------------------------------------
+
+    # Waist of the metaxylem egg, as a fraction of its major length measured
+    # from the outer tip: the widest point sits toward the protoxylem band.
+    _EGG_WAIST = 0.35
+
+    @classmethod
+    def _radial_egg(cls, center, theta: float, r_tip: float, a: float, b: float) -> Polygon:
+        """A radial egg of semi-major ``a`` and half-width ``b`` whose outer tip
+        is at ``r_tip`` from ``center`` along ``theta``.  ``a == b`` is a circle."""
+        major = 2.0 * a
+        a_out = max(cls._EGG_WAIST * major, b) if a > b * 1.02 else b
+        a_in = major - a_out
+        r_w = r_tip - a_out
+        return GeometryProcessor.egg_polygon(
+            center[0] + r_w * np.cos(theta), center[1] + r_w * np.sin(theta),
+            a_out, a_in, b, np.degrees(theta))
+
+    def _metaxylem_shape(self, target_r: float, b_max: float, theta: float,
+                         r_tip: float, region: Polygon, center):
+        """The largest metaxylem of drawn radius ``target_r`` that fits ``region``.
+
+        The rule of both layouts: a circle when it fits; otherwise, with
+        ``allow_ellipse``, a radial egg of the same area (outer tip at ``r_tip``,
+        growing inward), narrower than ``b_max``, up to ``ellipse_max_aspect``;
+        past that cap, the largest egg that fits (the vessel is shrunk).
+        Returns ``(polygon, area / drawn area)``, or ``(None, 0)`` when not even a
+        fifth of the drawn radius fits."""
+        p = self.vascular_params
+        max_aspect = p["xylem_ellipse_max_aspect"] if p["xylem_allow_ellipse"] else 1.0
+        target = target_r * target_r
+        best, best_ratio = None, 0.0
+        # The tip lies on the region's edge: allow for rounding.
+        room = prep(region.buffer(1e-3 * target_r))
+        b = min(b_max, target_r)
+        while b > 0.2 * target_r:
+            a = max(b, min(target / b, max_aspect * b))
+            while a >= b:
+                ratio = a * b / target
+                if ratio <= best_ratio:
+                    break                       # cannot beat what fits already
+                egg = self._radial_egg(center, theta, r_tip, a, b)
+                if room.contains(egg):
+                    best, best_ratio = egg, ratio
+                    break
+                if a <= b:
+                    break
+                a = max(b, a * 0.95)            # shorten the egg
+            if best_ratio >= 0.999:
+                break                           # full area: done
+            b *= 0.97                           # narrower (and longer) egg
+        return best, best_ratio
+
+    def _seed_metaxylem(self, cells: CellManager, shape: Polygon, diameter: float,
+                        group: int, id_layer: int = -1, fixed_seeds: bool = False) -> None:
+        """Seed the border of one metaxylem vessel, one sheath gap inside its
+        outline, so the wall between it and its sheath ring lands on the outline
+        (see seed_ring_inset).  Seeds are no wider apart than the sheath cells
+        (at least 25), so a large vessel keeps a smooth wall; ``fixed_seeds``
+        keeps the 25 seeds the default-layout circles always had."""
+        inset = seed_ring_inset(diameter / 2, self._metaxylem_sheath_gap())
+        inner = GeometryProcessor.buffer_polygon(shape, -inset)
+        if inner.is_empty or inner.geom_type != "Polygon":
+            inner = shape
+        x, y = inner.exterior.coords.xy
+        # At least 25 seeds, and no wider apart than the sheath cells, so a large
+        # vessel keeps a smooth wall against its sheath.
+        n_seeds = 25 if fixed_seeds else max(
+            25, int(np.ceil(inner.length / self.vascular_params["cell_diameter"])))
+        coords = GeometryProcessor.resample_coords(np.column_stack((x, y)), target_n_points=n_seeds)
+        center = shape.centroid
+        for pt in coords[1:]:
+            cells.add_cell(Cell.radial("metaxylem", pt[0], pt[1], diameter,
+                                       group, center, id_layer=id_layer))
+
+    def _warn_shrunk_metaxylem(self, ratios: List[float]) -> None:
+        """One warning when some metaxylem had to be shrunk to fit."""
+        shrunk = [r for r in ratios if r < 0.98]
+        if shrunk:
+            p = self.vascular_params
+            log.warning(
+                "%d of %d metaxylem shrunk to fit the stele (the smallest to %.0f%% of "
+                "its drawn area): no room for %d vessels of %.3g mm. Raise "
+                "ellipse_max_aspect, or lower n_metaxylem or vessel_diameter.",
+                len(shrunk), len(ratios), 100 * min(shrunk), len(ratios),
+                p["xylem_diameter"])
 
     def _metaxylem_sheath_gap(self) -> float:
         """Offset of the sheath seed ring from each metaxylem outline: half a stele
@@ -389,6 +500,10 @@ class MonocotRootAnatomy(RootAnatomy):
 
         next_id_group = max((c.id_group for c in self.all_cells.cells), default=0) + 1
         xylem_polygons = list(self.vascular_polygons)
+        self._sheath_polygons = []
+        # Crowded vessels sit close: a sheath seed of one must not fall inside
+        # its neighbour.
+        vessels = prep(unary_union(xylem_polygons)) if xylem_polygons else None
 
         for xylem_polygon in xylem_polygons:
             outer = xylem_polygon.buffer(cell_diameter*0.8).intersection(stele_polygon)
@@ -400,6 +515,8 @@ class MonocotRootAnatomy(RootAnatomy):
 
             seed_coords = CellGenerator.cells_on_layer(mid_ring, cell_diameter)
             for pt in seed_coords[1:]:
+                if vessels is not None and vessels.contains(Point(pt[0], pt[1])):
+                    continue
                 self.vascular_cells.add_cell(Cell.radial(
                     "stele", pt[0], pt[1], cell_diameter, next_id_group, center,
                 ))
@@ -408,6 +525,7 @@ class MonocotRootAnatomy(RootAnatomy):
             ring_polygon = outer.difference(xylem_polygon)
             if not ring_polygon.is_empty:
                 self.vascular_polygons.append(ring_polygon)
+                self._sheath_polygons.append(ring_polygon)
 
     def fit_phloem_protoxylem_elements(self, polygon):
         # The protoxylem count is set directly, not scaled off the metaxylem:
@@ -524,7 +642,8 @@ class MonocotRootAnatomy(RootAnatomy):
         fit side by side - an aspect-capped **radial ellipse** (falling back to
         the largest inscribed circle).  So the count is exactly ``n_metaxylem``,
         regularly spaced, and never tied to which arm has a protoxylem pole.
-        ``n_metaxylem == 0`` defaults to ``n_vascular_peak`` sectors."""
+        The shape follows the rule shared with the default layout
+        (:meth:`_metaxylem_shape`); a stele-cell sheath is added after."""
         p = self.vascular_params
         cx, cy = polygon.centroid.x, polygon.centroid.y
         _, _, stele_r = GeometryProcessor._chebyshev_center(polygon)
@@ -539,79 +658,52 @@ class MonocotRootAnatomy(RootAnatomy):
         self._arch_star = polygon.intersection(Point(cx, cy).buffer(outer_r, resolution=64))
         self._arch_split_r = r_split
 
-        n_meta = p.get("n_metaxylem", 0) or p["n_vascular_peak"]
+        n_meta = p["n_metaxylem"]
 
         # Solid metaxylem ring [pith_r, r_split], clipped to the stele.
         ring = (Point(cx, cy).buffer(r_split, resolution=64)
                 .difference(Point(cx, cy).buffer(pith_r, resolution=64)))
         meta_region = polygon.intersection(ring)
-        if meta_region.is_empty:
+        if meta_region.is_empty or n_meta == 0:
             return
 
         d_meta, d_sd = p["xylem_diameter_max"], p["xylem_diameter_sd"]
         d_floor = p["xylem_diameter_min"]
-        allow_ell = p["xylem_allow_ellipse"]
-        max_aspect = p["xylem_ellipse_max_aspect"] if allow_ell else 1.0
-        cell_d = self.vascular_params.get("cell_diameter", 0.0)
+        reach = 2.0 * r_split + 1.0                 # past the ring, for the sectors
 
-        # Waist of the egg/teardrop, as a fraction of the major length measured
-        # from the OUTER tip -> the widest point sits toward the band, tapering
-        # inward.  (Area is independent of this split.)
-        waist = 0.35
-
-        eggs = []
+        next_id = self.vascular_cells.next_group_id()
+        self._arch_meta_polys, self._arch_meta_centers = [], []
+        ratios = []
         for j in range(n_meta):
             theta = 2.0 * np.pi * j / n_meta
             target_r = 0.5 * draw(self.rng, d_meta, d_sd, d_floor, None,
                                   p["xylem_diameter_distribution"])
-
-            # Full circle if it fits with a gap; otherwise elongate radially,
-            # KEEPING the area (a*b = target_r**2), just enough to open the gap,
-            # but never past ellipse_max_aspect.  If the cap is reached and the
-            # vessels still touch, they are placed at the cap (area kept).  Two
-            # passes converge (spacing depends on the ring radius).
-            a_ax = b_ax = target_r
-            for _ in range(2):
-                r_ring = max(r_split - a_ax, cell_d) 
-                tang_half = max(np.pi * r_ring / n_meta - (cell_d/8), 1e-6)
-                if target_r <= tang_half or not allow_ell:
-                    a_ax = b_ax = min(target_r, tang_half)
-                else:
-                    b_ax = tang_half  
-                    a_ax = min(target_r * target_r / b_ax, max_aspect * b_ax) 
-                    a_ax = max(a_ax, b_ax)  
-
-            # Teardrop: total major = 2*a_ax, waist offset toward the band; outer
-            # tip pinned at r_split.  A circle is just the symmetric case.
-            major = 2.0 * a_ax
-            a_out = max(waist * major, b_ax) if a_ax > b_ax * 1.02 else b_ax
-            a_in = major - a_out
-            r_widest = r_split - a_out
-            wx, wy = cx + r_widest * np.cos(theta), cy + r_widest * np.sin(theta)
-            if not polygon.contains(Point(wx, wy)):
+            # The vessel's sector of the ring, half a sheath gap from each side so
+            # one row of sheath cells fits between two neighbours.
+            if n_meta == 1:
+                region = meta_region
+            else:
+                half = np.pi / n_meta
+                arc = np.linspace(theta - half, theta + half, 16)
+                sector = Polygon([(cx, cy)] + [(cx + reach * np.cos(t), cy + reach * np.sin(t))
+                                               for t in arc])
+                region = meta_region.intersection(sector.buffer(-self._metaxylem_sheath_gap()))
+            region = self._largest_polygon(region)
+            if region is None:
                 continue
-            egg = GeometryProcessor.egg_polygon(wx, wy, a_out, a_in, b_ax, np.degrees(theta))
-            egg = self._largest_polygon(egg.intersection(polygon))
-            if egg is not None:
-                eggs.append(egg)
-
-        # Seed each vessel's border (bespoke shapes -> not place_packed_group).
-        next_id = self.vascular_cells.next_group_id()
-        self._arch_meta_polys, self._arch_meta_centers = [], []
-        for i, egg in enumerate(eggs):
-            eff_d = 2.0 * np.sqrt(egg.area / np.pi)
-            inner = egg.buffer(-eff_d * 0.12)
-            border_poly = inner if (inner.geom_type == "Polygon" and not inner.is_empty) else egg
-            bx, by = border_poly.exterior.coords.xy
-            coords = GeometryProcessor.resample_coords(np.column_stack((bx, by)), 28)
-            gid = next_id + i
-            for pt in coords[1:]:
-                self.vascular_cells.add_cell(Cell.radial(
-                    "metaxylem", pt[0], pt[1], eff_d, gid, (cx, cy)))
+            # Outer tip on the protoxylem band (r_split); a crowded vessel grows inward.
+            egg, ratio = self._metaxylem_shape(target_r, target_r, theta, r_split,
+                                               region, (cx, cy))
+            if egg is None:
+                continue
+            ratios.append(ratio)
+            self._seed_metaxylem(self.vascular_cells, egg, 2.0 * np.sqrt(egg.area / np.pi),
+                                 next_id + j)
             ctr = egg.centroid
             self._arch_meta_polys.append(egg)
             self._arch_meta_centers.append((ctr.x, ctr.y))
             self.vascular_polygons.append(egg)
+        self._warn_shrunk_metaxylem(ratios)
 
     def _fit_arch_protoxylem(self) -> None:
         """Pack a graded protoxylem chain at each of the ``n_vascular_peak`` poles,
@@ -722,8 +814,12 @@ class MonocotRootAnatomy(RootAnatomy):
         band = (polygon.intersection(Point(cx, cy).buffer(outer_r, resolution=64))
                 .difference(Point(cx, cy).buffer(r_split, resolution=64)))
         if self.vascular_polygons:
-            band = band.difference(
-                unary_union([g.buffer(sieve_d * 0.5) for g in self.vascular_polygons]))
+            # Clear of every vessel by half a sieve element; the sheath rings
+            # are stele cells, so the phloem only has to stay out of them.
+            sheath = getattr(self, "_sheath_polygons", [])
+            vessels = [g for g in self.vascular_polygons if not any(g is r for r in sheath)]
+            band = band.difference(unary_union(
+                [g.buffer(sieve_d * 0.5) for g in vessels] + list(sheath)))
         if band.is_empty:
             return
 

@@ -49,9 +49,9 @@ def cell_type_counts(root: RootAnatomy) -> dict:
 scenarios = [
     # -- default: ring of discrete metaxylem bundles ------------------------
     {"label": "Default - 1 metaxylem", "shape": "default",
-     "xylem": {"n_vascular_bundles": 1}},
+     "xylem": {"n_metaxylem": 1}},
     {"label": "Default - 6 metaxylem", "shape": "default",
-     "xylem": {"n_vascular_bundles": 6}},
+     "xylem": {"n_metaxylem": 6}},
     # -- arch: metaxylem ring + graded protoxylem poles ---------------------
     {"label": "Arch - 6 metaxylem / 10 protoxylem", "shape": "arch",
      "xylem": {"n_metaxylem": 6, "n_vascular_peak": 10,
