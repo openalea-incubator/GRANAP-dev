@@ -1,6 +1,5 @@
-"""The tissue table (tissue_types.py) knows every tissue the package makes,
-and holds the values of the tables it will replace (step 1 of
-doc/TISSUE_REGISTRY_PLAN.md)."""
+"""The tissue table (tissue_types.py) is well formed and knows every tissue
+the package makes."""
 
 import ast
 import glob
@@ -10,21 +9,10 @@ import os
 import pytest
 
 from openalea.granap import tissue_types as tt
-from openalea.granap.anatomy_writer import DEFAULT_CELL_WALL_THICKNESS
 from openalea.granap.input_data import OrganInputData
 from openalea.granap.organ_class import Organ
 
 SRC = os.path.join(os.path.dirname(tt.__file__))
-
-
-def _writer_cell_groups():
-    """The ``cellgroups`` dict local to ``AnatomyWriter.write_to_xml``."""
-    tree = ast.parse(open(os.path.join(SRC, "anatomy_writer.py")).read())
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and getattr(node.targets[0], "id", None) == "cellgroups"):
-            return ast.literal_eval(node.value)
-    raise AssertionError("cellgroups not found in anatomy_writer.py")
 
 
 def _recipe_tags():
@@ -59,25 +47,6 @@ def test_lookup():
         tt.tissue("no such tissue")
     with pytest.raises(ValueError):
         tt.has_role("cortex", "no such role")
-
-
-def test_mecha_groups_are_the_xml_writer_groups():
-    groups = _writer_cell_groups()
-    for name, group in groups.items():
-        assert tt.tissue(name).mecha_group == group, name
-    for name, t in tt.TISSUES.items():
-        if name not in groups:
-            assert t.mecha_group is None, name
-
-
-def test_wall_thickness_is_the_writer_table():
-    for name, value in DEFAULT_CELL_WALL_THICKNESS.items():
-        if name == "outerwall":        # a kind of wall, not a tissue
-            continue
-        assert tt.tissue(name).wall_thickness == value, name
-    for name, t in tt.TISSUES.items():
-        if name not in DEFAULT_CELL_WALL_THICKNESS:
-            assert t.wall_thickness is None, name
 
 
 def test_every_recipe_tag_is_known():

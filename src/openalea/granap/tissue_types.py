@@ -6,22 +6,22 @@ it extends along the axis in 3D, and its wall thickness. Code that has to
 decide something from a cell type asks this table instead of comparing strings
 or keeping its own list.
 
-Step 1 of ``doc/TISSUE_REGISTRY_PLAN.md``: the table holds the values the
-package uses today, copied from the tables it replaces:
+The values are the ones the package used before the table existed (step 1 of
+``doc/TISSUE_REGISTRY_PLAN.md``):
 
-- ``mecha_group``: the group ``AnatomyWriter.write_to_xml`` writes. ``None``
-  means the type is missing there, and the XML gets group 0.
-- ``wall_thickness`` (µm): ``anatomy_writer.DEFAULT_CELL_WALL_THICKNESS``.
-  ``None`` means the type is missing there, and the writer uses 1.
-- ``axial``: ``"continuous"`` = one prism over the whole segment (the types
-  of the former ``generate_cell_3d.VESSEL_TYPES``), ``"stacked"`` = rows of
-  cells. A default only: ``axial_heights`` in ``generate_cells_3d`` still gives
-  any type an element length. Air is extruded according to
-  ``aerenchyma_mode``.
+- ``mecha_group``: the group the XML writer gives the type
+  (``anatomy_writer.CELL_GROUPS``). ``None``: the XML gets group 0.
+- ``wall_thickness`` (µm): the writer's wall thickness for the type
+  (``anatomy_writer.DEFAULT_CELL_WALL_THICKNESS``). ``None``: the writer
+  uses 1.
+- ``axial``: ``"continuous"`` = one prism over the whole segment (the former
+  ``generate_cell_3d.VESSEL_TYPES``), ``"stacked"`` = rows of cells. A
+  default only: ``axial_heights`` in ``generate_cells_3d`` still gives any
+  type an element length. Air is extruded according to ``aerenchyma_mode``.
 
-Step 2 moves the readers onto the table; the 3D extrusion already reads it. Some values
-are known to be wrong (see section 3 of the plan); they are fixed in step 4,
-not here, so that step 2 changes no output.
+The 3D extrusion and the XML writer read the table. Some values are known to
+be wrong (section 3 of the plan); they are fixed in step 4, with their own
+check of the MECHA results.
 """
 
 from dataclasses import dataclass

@@ -14,30 +14,21 @@ from openalea.granap.organ_class import Organ
 from openalea.granap.network_base import AbstractNetwork
 from openalea.granap.geometry_collection import GeometryProcessor
 from openalea.granap.generate_cell import CellGenerator
+from openalea.granap.tissue_types import TISSUES
 
 
+# Wall thickness (µm) per cell type, from the tissue table, plus "outerwall"
+# (the wall facing the outside of the organ, which is not a tissue). A type
+# missing here gets 1 (the ``.get(type, 1)`` of the readers).
 DEFAULT_CELL_WALL_THICKNESS: Dict[str, float] = {
-    "epidermis": 2,
-    "exodermis": 2,
-    "hypodermis": 2,
-    "endodermis": 1.5,
-    "cortex": 1,
-    "mesophyll": 1,
-    "parenchyma": 1,
-    "stele": 1,
-    "pericycle": 1,
-    "phloem": 1,
-    "xylem": 1.5,
-    "protoxylem": 1.5,
-    "metaxylem": 2,
-    "cambium": 1,
-    "duct": 5,
-    "guard cell": 2,
-    "Strasburger cell": 1,
+    **{name: t.wall_thickness for name, t in TISSUES.items() if t.wall_thickness is not None},
     "outerwall": 2,
-    "air space": 0.001,
-    "pore": 0.001,
-    "aerenchyma": 0.001,
+}
+
+# MECHA cell group per cell type, from the tissue table. A type missing here is
+# written as group 0.
+CELL_GROUPS: Dict[str, int] = {
+    name: t.mecha_group for name, t in TISSUES.items() if t.mecha_group is not None
 }
 
 class AnatomyWriter:
@@ -60,12 +51,7 @@ class AnatomyWriter:
         XML cell id attributes map 1-to-1 to the GRANAP graph cell node ids.
         """
 
-        cellgroups = {
-            "exodermis": 1, "epidermis": 2, "endodermis": 3, "passage_cell": 3, "cortex": 4,
-            "stele": 5, "xylem": 13, "pericycle": 16, "companion_cell": 12, "phloem": 11,
-            "inter_cellular_space": 4, "aerenchyma": 4, "cambium": 11, "metaxylem": 13,
-            "protoxylem": 13, "air space": 4, "stele": 5
-        }
+        cellgroups = CELL_GROUPS
 
         # Use the same GeoDataFrame (and same index) as NetworkExporter.export().
         # IMPORTANT: apply the IDENTICAL valid-geometry filter so that both paths
