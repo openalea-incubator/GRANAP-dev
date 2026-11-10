@@ -14,7 +14,7 @@ from openalea.granap.organ_class import Organ
 from openalea.granap.network_base import AbstractNetwork
 from openalea.granap.geometry_collection import GeometryProcessor
 from openalea.granap.generate_cell import CellGenerator
-from openalea.granap.tissue_types import TISSUES
+from openalea.granap.tissue_types import TISSUES, names_with_role
 
 
 # Wall thickness (µm) per cell type, from the tissue table, plus "outerwall"
@@ -30,6 +30,10 @@ DEFAULT_CELL_WALL_THICKNESS: Dict[str, float] = {
 CELL_GROUPS: Dict[str, int] = {
     name: t.mecha_group for name, t in TISSUES.items() if t.mecha_group is not None
 }
+
+# Cell types that are spaces, not living cells (role "lacuna" in the tissue
+# table). Whether they hold air or water is a MECHA parameter (kInterC).
+LACUNA_TYPES = names_with_role("lacuna")
 
 class AnatomyWriter:
     """
@@ -184,7 +188,7 @@ class AnatomyWriter:
         valid_gdf = cells_gdf[valid_mask]
 
         passage_cells = valid_gdf[valid_gdf["type"] == "passage_cell"].index.tolist()
-        aerenchyma_cells = valid_gdf[valid_gdf["type"].isin(["aerenchyma", "air space", "pore"])].index.tolist()
+        aerenchyma_cells = valid_gdf[valid_gdf["type"].isin(LACUNA_TYPES)].index.tolist()
 
         xml_lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -325,7 +329,7 @@ class AnatomyWriter:
             if cell.polygon is None:
                 continue
 
-            if cell.type in ["air space", "pore", "xylem"]:
+            if cell.type in LACUNA_TYPES or cell.type == "xylem":
                 continue
 
     
@@ -566,7 +570,7 @@ class AnatomyWriter:
                 geo_lines.append(f"Curve Loop({cl_idx}) = {{{', '.join(map(str, line_ids))}}};")
                 if id_cell == center_cell.id_cell:
                     center_curve = [cl_idx]
-                elif id_type in ["air space", "pore"]:
+                elif id_type in LACUNA_TYPES:
                     air_space_curves.append(cl_idx)
                 else:
                     cell_curves.append(cl_idx)

@@ -39,8 +39,8 @@ def test_table_is_well_formed():
 
 def test_lookup():
     assert tt.tissue("sieve element").role == "phloem_conduit"
-    assert tt.has_role("pore", "air")
-    assert not tt.has_role("cortex", "air")
+    assert tt.has_role("pore", "lacuna")
+    assert not tt.has_role("cortex", "lacuna")
     assert "metaxylem" in tt.names_with_role("xylem_conduit")
     assert not tt.is_known("no such tissue")
     with pytest.raises(KeyError, match="no such tissue"):

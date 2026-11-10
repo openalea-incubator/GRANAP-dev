@@ -1,7 +1,7 @@
 """What each tissue is: one table for the whole package.
 
 A cell's ``type`` is a tag such as ``"sieve element"``. This module says what
-the tag means: its role (conduit, air, barrier, ...), its MECHA cell group, how
+the tag means: its role (conduit, lacuna, barrier, ...), its MECHA cell group, how
 it extends along the axis in 3D, and its wall thickness. Code that has to
 decide something from a cell type asks this table instead of comparing strings
 or keeping its own list.
@@ -38,7 +38,9 @@ ROLES: Tuple[str, ...] = (
     "meristem",          # cambium, phellogen
     "support",           # fibres, cork
     "secretory",         # ducts
-    "air",               # air spaces, aerenchyma, stomatal pores
+    "lacuna",            # a space, not a living cell: air spaces, aerenchyma,
+                         # stomatal pores. Says nothing of the content (air or
+                         # water); MECHA sets that with kInterC.
 )
 
 #: How a tissue extends along the axis in a 3D segment.
@@ -103,11 +105,11 @@ _BUILT_IN = (
     # secretory
     _t("duct", "secretory", None, 5, "continuous"),
     _t("resin duct", "secretory", None, None, "continuous"),
-    # air
-    _t("air space", "air", 4, 0.001),
-    _t("aerenchyma", "air", 4, 0.001),
-    _t("inter_cellular_space", "air", 4),
-    _t("pore", "air", None, 0.001),
+    # lacuna
+    _t("air space", "lacuna", 4, 0.001),
+    _t("aerenchyma", "lacuna", 4, 0.001),
+    _t("inter_cellular_space", "lacuna", 4),
+    _t("pore", "lacuna", None, 0.001),
 )
 
 #: The built-in table, by canonical name.
