@@ -101,17 +101,9 @@ import numpy as np
 from shapely.geometry import Polygon
 
 from openalea.granap.mesh_utils_3d import write_obj, Mesh
+from openalea.granap.tissue_types import TISSUES
 
 log = logging.getLogger(__name__)
-
-# Axially continuous type tags across the recipes (root/stem/leaf, monocot +
-# dicot): one extrusion spanning the whole segment, not repeated rows, unless
-# axial_heights gives them an element length.  Fibres (sclerenchyma) and ducts
-# run the length of a segment too.
-VESSEL_TYPES = {
-    "xylem", "metaxylem", "protoxylem", "phloem", "sieve element", "sieve tube",
-    "companion cell", "companion_cell", "sclerenchyma", "duct", "resin duct",
-}
 
 # The tag Organ.add_aerenchyma / the stomatal recipes give to air.
 AIR_SPACE_TYPE = "air space"
@@ -312,10 +304,12 @@ def generate_cells_3d(organ, n_axial_repeats: float = 8.0,
         layers_polygons = organ.generate_layer_polygons()
         layer_axial_height = {i: lp.get("axial_height") for i, lp in enumerate(layers_polygons)}
 
-        # Types that get one full-span extrusion instead of repeated rows.
+        # Types that get one full-span extrusion instead of repeated rows: the
+        # tissues the table marks "continuous" (vessels, sieve tubes, fibres,
+        # ducts), unless axial_heights gives them an element length.
         # In "before" mode the aerenchyma lacunae join the vessels: a rice
         # cortical lacuna is one long channel, not a stack of rows.
-        full_span_types = set(VESSEL_TYPES)
+        full_span_types = {name for name, t in TISSUES.items() if t.axial == "continuous"}
         if aerenchyma_mode == "before":
             full_span_types.add(AIR_SPACE_TYPE)
         full_span_types = frozenset(full_span_types)

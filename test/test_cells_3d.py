@@ -14,7 +14,10 @@ from openalea.granap.root_class import RootAnatomy
 from openalea.granap.stem_monocot_class import MonocotStemAnatomy
 from openalea.granap.leaf_class import DicotLeafAnatomy
 from openalea.granap.needle_class import NeedleAnatomy
-from openalea.granap.generate_cell_3d import VESSEL_TYPES, AIR_SPACE_TYPE
+from openalea.granap.generate_cell_3d import AIR_SPACE_TYPE
+from openalea.granap.tissue_types import TISSUES
+
+CONTINUOUS_TYPES = {name for name, t in TISSUES.items() if t.axial == "continuous"}
 
 
 def _watertight(faces) -> bool:
@@ -62,7 +65,7 @@ def _check_common(result):
         zs = cell["vertices"][:, 2]
         assert zs.min() >= result.z_min - 1e-9
         assert zs.max() <= result.z_max + 1e-9
-        if cell["type"] in VESSEL_TYPES:
+        if cell["type"] in CONTINUOUS_TYPES:
             assert abs(zs.min() - result.z_min) < 1e-9
             assert abs(zs.max() - result.z_max) < 1e-9
     return result.summary()
