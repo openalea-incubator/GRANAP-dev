@@ -125,6 +125,20 @@ def test_aerenchyma_after_gives_distributed_voids():
         "'after' voids must be individual rows, not full-height channels"
 
 
+def test_aerenchyma_after_keeps_the_ring_next_to_the_endodermis():
+    """As in 2D, the innermost cortex ring never becomes air."""
+    root = _small_root(aerenchyma_proportion=0.2)
+    result = root.generate_cells_3d(n_axial_repeats=4.0, aerenchyma_mode="after", seed=0)
+    id_layer = result.section["id_layer"].to_numpy()
+    inner_ring = id_layer[result.section["type"].to_numpy() == "cortex"].max()
+
+    air = [c for c in result.cells if c["type"] == AIR_SPACE_TYPE]
+    assert air
+    assert all(id_layer[c["cell_2d"]] < inner_ring for c in air)
+    assert any(c["type"] == "cortex" and id_layer[c["cell_2d"]] == inner_ring
+               for c in result.cells)
+
+
 def test_aerenchyma_none_produces_no_air():
     root = _small_root(aerenchyma_proportion=0.2)
     result = root.generate_cells_3d(n_axial_repeats=4.0, aerenchyma_mode="none", seed=0)

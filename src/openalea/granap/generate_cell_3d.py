@@ -203,13 +203,15 @@ def _aerenchyma_tissues(organ) -> List[str]:
     return list(tissue) if isinstance(tissue, (list, tuple)) else [tissue]
 
 
-def _apply_aerenchyma_after(cells: List[dict], organ, requested: float, rng) -> None:
+def _apply_aerenchyma_after(cells: List[dict], organ, requested: float, rng,
+                            section) -> None:
     """Recreate aerenchyma on the extruded stack, in place.
 
     Retypes whole prisms of the target tissue to "air space" - chosen at
     random, by volume - until the requested air fraction of that tissue band
-    is reached. Mirrors ``Organ._measure_air_proportion``'s definition of the
-    quantity (air / (air + tissue)), but in 3D volume rather than 2D area.
+    is reached. The innermost ring of the band (next to the endodermis) is
+    kept, as in 2D. Mirrors ``Organ._measure_air_proportion``'s definition of
+    the quantity (air / (air + tissue)), but in 3D volume rather than 2D area.
 
     Deliberately per-prism and independent: unlike the ``"before"`` path this
     does NOT produce continuous axial channels, which is the point - leaf
@@ -224,11 +226,20 @@ def _apply_aerenchyma_after(cells: List[dict], organ, requested: float, rng) -> 
     if not tissues:
         return
 
-    candidates = [c for c in cells if c["type"] in tissues]
+    band = [c for c in cells if c["type"] in tissues]
+    if not band:
+        return
+
+    # As in 2D (Organ.add_aerenchyma): the innermost ring of the band, the
+    # cells next to the endodermis, never becomes air. id_layer grows inward,
+    # so it is the largest id_layer of the band.
+    id_layer = section["id_layer"].to_numpy()
+    inner_ring = max(id_layer[c["cell_2d"]] for c in band)
+    candidates = [c for c in band if id_layer[c["cell_2d"]] < inner_ring]
     if not candidates:
         return
 
-    band_volume = sum(c["volume"] for c in candidates)
+    band_volume = sum(c["volume"] for c in band)
     # Air already present in the band (e.g. substomatal chambers) counts
     # toward the request, exactly as the 2D measurement does.
     air_volume = sum(c["volume"] for c in cells if c["type"] == AIR_SPACE_TYPE)
@@ -374,7 +385,8 @@ def generate_cells_3d(organ, n_axial_repeats: float = 8.0,
         if aerenchyma_mode == "after":
             # The requested proportion as configured, not the 0.0 written above
             # to suppress the 2D pass.
-            _apply_aerenchyma_after(cells, organ, float(saved_proportion or 0.0), rng)
+            _apply_aerenchyma_after(cells, organ, float(saved_proportion or 0.0), rng,
+                                    section)
 
         return Cells3DResult(cells=cells, z_min=z_min, z_max=z_max,
                              section=section, height_sources=height_sources)
