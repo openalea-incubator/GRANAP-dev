@@ -2,10 +2,10 @@
 
 import numpy as np
 import pytest
-from shapely.geometry import Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 from openalea.granap.intercellular_3d import (
-    MAX_RADIUS_FRACTION, RoundedCell, contact_length, end_wall_area,
+    MAX_RADIUS_FRACTION, RoundedCell, border_region, contact_area, contact_length, end_wall_area,
     inscribed_radius, rounding_radius)
 
 
@@ -107,3 +107,34 @@ def test_bad_cells_are_rejected():
         RoundedCell(box(0, 0, 1, 1), 0.0, 0.1, 0.1)   # two ends of 0.1 in 0.1
     with pytest.raises(ValueError):
         RoundedCell(box(0, 0, 1, 1), 0.0, 1.0, 0.1).end_face("side")
+
+
+def test_border_keeps_the_contact_with_another_tissue():
+    """A rounded cell next to a cell that is not rounded keeps its whole wall
+    with it, at every height; its other corners are rounded."""
+    a_poly, b_poly = box(0, 0, 1, 1), box(1, 0, 2, 1)
+    shared = LineString([(1, 0), (1, 1)])
+    r = 0.1
+    a = RoundedCell(a_poly, 0.0, 5.0, r, fixed=border_region(a_poly, [shared], r))
+    b = RoundedCell(b_poly, 0.0, 5.0, 0.0)
+    for z in (0.0, 0.05, 2.5, 5.0):
+        assert contact_length(a, b, z, shared) == pytest.approx(1.0, abs=1e-6)
+    assert contact_area(a, b, 0.0, 5.0, shared) == pytest.approx(5.0, rel=1e-6)
+    # the opposite corners, away from the border, are still rounded
+    assert a.section(2.5).boundary.distance(Point(0, 0)) > 0.02
+    assert border_region(a_poly, [], r) is None
+
+
+def test_contact_area_of_two_rounded_squares():
+    """Contact only where both cells are away from their rounded ends:
+    (1 - 2r) x (h - 2r) for two squares side by side."""
+    r, h = 0.1, 5.0
+    left = RoundedCell(box(0, 0, 1, 1), 0.0, h, r)
+    right = RoundedCell(box(1, 0, 2, 1), 0.0, h, r)
+    assert contact_area(left, right, 0.0, h) == pytest.approx((1 - 2 * r) * (h - 2 * r), rel=1e-6)
+    # staggered rows: the right cell starts higher; overlap [1, 5]
+    up = RoundedCell(box(1, 0, 2, 1), 1.0, 6.0, r)
+    assert contact_area(left, up, 1.0, h) == pytest.approx((1 - 2 * r) * (h - 1.0 - 2 * r), rel=1e-6)
+    # an overlap shorter than 2r: both cells are in their end zones, no contact
+    late = RoundedCell(box(1, 0, 2, 1), h - 0.15, h + 3.0, r)
+    assert contact_area(left, late, h - 0.15, h) == 0.0

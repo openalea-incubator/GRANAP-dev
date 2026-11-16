@@ -389,7 +389,9 @@ class Organ(AbstractNetwork, ABC):
                           axial_heights: Optional[Dict[str, float]] = None,
                           segment_length: Optional[float] = None,
                           cell_wall_thickness: Optional[Union[float, Dict[str, float]]] = None,
-                          end_wall_thickness: Optional[Union[float, Dict[str, float]]] = None):
+                          end_wall_thickness: Optional[Union[float, Dict[str, float]]] = None,
+                          rounding: Optional[Dict[str, float]] = None,
+                          min_plasmodesmata_area: Optional[float] = None):
         """Build a 3D segment (:meth:`generate_cells_3d`, same arguments) and
         its hydraulic network -- the 3D counterpart of the 2D wall / junction /
         cell graph (see :mod:`network_3d`).
@@ -400,6 +402,11 @@ class Organ(AbstractNetwork, ABC):
             end_wall_thickness: per-type thickness of the end walls between
                 rows / vessel elements and of the segment-end faces; ``None`` =
                 ``cell_wall_thickness``.
+            rounding: ``{tissue: fraction}`` -- intercellular space: the cells
+                of each tissue are rounded by ``fraction`` x their diameter
+                and their walls shrink (see :mod:`network_3d`). ``None``: off.
+            min_plasmodesmata_area: a wall between two cells with less area
+                (mm^2) gets no plasmodesmata; ``None`` = 1 µm^2, 0 = no limit.
 
         Returns:
             a :class:`network_3d.Network3D`; its ``result`` is the
@@ -411,8 +418,12 @@ class Organ(AbstractNetwork, ABC):
                                         aerenchyma_mode=aerenchyma_mode, seed=seed,
                                         axial_heights=axial_heights,
                                         segment_length=segment_length)
+        from openalea.granap.network_3d import DEFAULT_MIN_PLASMODESMATA_AREA
         return Network3D(result, cell_wall_thickness=cell_wall_thickness,
-                         end_wall_thickness=end_wall_thickness)
+                         end_wall_thickness=end_wall_thickness, rounding=rounding,
+                         min_plasmodesmata_area=(DEFAULT_MIN_PLASMODESMATA_AREA
+                                                 if min_plasmodesmata_area is None
+                                                 else min_plasmodesmata_area))
 
     def retag_cells(self, old_tag: str, new_tag: str) -> int:
         """Rename every cell tagged ``old_tag`` to ``new_tag``.

@@ -710,6 +710,7 @@ def build_wall_registry(cells_gdf, cell_wall_thickness: Union[float, Dict[str, f
                     "length": length,
                     "wall_thickness": 0.0,
                     "cells": [],
+                    "coords": list(vkeys) + [vkeys[0]],
                 }
                 next_wall_id += 1
             if row_idx not in wall_registry[wall_key]["cells"]:
@@ -756,6 +757,7 @@ def build_wall_registry(cells_gdf, cell_wall_thickness: Union[float, Dict[str, f
                     "wall_thickness": 0.0,
                     "cells": [],
                     "shape_signature": shape_signature,
+                    "coords": list(segment),
                 }
                 next_wall_id += 1
 

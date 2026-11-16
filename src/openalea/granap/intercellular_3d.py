@@ -17,16 +17,22 @@ The rounded cell is known through its cross-sections, with 2D geometry only:
 Only real cell ends are rounded: the bottom and top faces of a segment are
 cut faces, where the cell goes on in the next segment.
 
-This module only computes geometry; nothing in the package calls it yet.
+Border rule (as in 2D): space opens only between cells that are rounded. Where
+a rounded cell touches a cell that is not (another tissue), or the outside,
+it keeps its shape: the part of the polygon near that border (``fixed``) is
+never removed (:func:`border_region`).
+
+The 3D network (``network_3d.Network3D``) reads the wall areas from here.
 """
 
 from dataclasses import dataclass
-from typing import Optional
+from functools import cached_property
+from typing import Iterable, Optional
 
 import numpy as np
 from numpy.polynomial.legendre import leggauss
-from shapely.geometry import Polygon
-from shapely.ops import polylabel
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import polylabel, unary_union
 
 #: A cell's rounding radius is at most this fraction of its inscribed radius,
 #: so that a narrow cell is rounded but never vanishes.
@@ -55,12 +61,37 @@ def rounding_radius(polygon: Polygon, cell_diameter: float, fraction: float) -> 
     return min(r, MAX_RADIUS_FRACTION * inscribed_radius(polygon))
 
 
-@dataclass(frozen=True)
+def border_region(polygon: Polygon, border: Iterable[LineString], r: float) -> Optional[Polygon]:
+    """The part of ``polygon`` that rounding by ``r`` must not remove, because
+    it lies against a border (a cell that is not rounded, or the outside).
+
+    ``border``: the lines of the polygon's outline on that border. The region
+    is a strip of width ``r`` along them, plus, at each end of a border line
+    (a corner shared with a rounded neighbour), a disc reaching as far along
+    the other wall as rounding that corner would: ``r cot(alpha/2)`` for a
+    corner of angle ``alpha``. ``None`` when there is no border.
+    """
+    lines = [ln for ln in border if ln is not None and not ln.is_empty and ln.length > 0]
+    if not lines or r <= 0:
+        return None
+    parts = [ln.buffer(r * 1.001, quad_segs=_QUAD_SEGS) for ln in lines]
+    coords = np.asarray(polygon.exterior.coords)[:-1]
+    for ln in lines:
+        for end in (ln.coords[0], ln.coords[-1]):
+            alpha = _corner_angle(polygon, coords, end)
+            reach = r / np.tan(alpha / 2) if alpha < np.pi else r
+            parts.append(Point(end).buffer(max(reach, r) * 1.001, quad_segs=_QUAD_SEGS))
+    return _largest_or_union(unary_union(parts).intersection(polygon))
+
+
+@dataclass(frozen=True, eq=False)
 class RoundedCell:
     """A prism ``polygon`` x [z0, z1] rounded by ``r``.
 
     ``round_bottom`` / ``round_top``: whether the end is a real cell end
     (rounded) or the cut face of the segment (flat, not rounded).
+    ``fixed``: the part of the polygon never removed (see
+    :func:`border_region`), or ``None``.
     """
 
     polygon: Polygon
@@ -69,6 +100,7 @@ class RoundedCell:
     r: float
     round_bottom: bool = True
     round_top: bool = True
+    fixed: Optional[Polygon] = None
 
     def __post_init__(self):
         if self.z1 <= self.z0:
@@ -81,8 +113,8 @@ class RoundedCell:
                              f"{self.z1 - self.z0} with {n_ends} rounded end(s)")
 
     # -- the shape ----------------------------------------------------------
-    def inner(self) -> Polygon:
-        """The polygon shrunk by ``r``: the section at a rounded end."""
+    @cached_property
+    def _inner(self) -> Polygon:
         if self.r == 0:
             return self.polygon
         # Mitre joins keep reflex corners sharp, so growing back by r gives
@@ -90,11 +122,26 @@ class RoundedCell:
         return _largest(self.polygon.buffer(-self.r, join_style="mitre",
                                             mitre_limit=1e6))
 
-    def middle(self) -> Polygon:
-        """The section along the cell, away from rounded ends."""
+    @cached_property
+    def _middle(self) -> Polygon:
         if self.r == 0:
             return self.polygon
-        return _largest(self.inner().buffer(self.r, quad_segs=_QUAD_SEGS))
+        return self._keep(self._inner.buffer(self.r, quad_segs=_QUAD_SEGS))
+
+    def _keep(self, shape) -> Polygon:
+        """``shape`` plus the fixed part of the polygon."""
+        if self.fixed is not None and not self.fixed.is_empty:
+            shape = shape.union(self.fixed)
+        return _largest(shape)
+
+    def inner(self) -> Polygon:
+        """The section at a rounded end: the polygon shrunk by ``r`` (plus the
+        fixed part)."""
+        return self._keep(self._inner) if self.r > 0 else self.polygon
+
+    def middle(self) -> Polygon:
+        """The section along the cell, away from rounded ends."""
+        return self._middle
 
     def rho(self, z: float) -> float:
         """How far the section reaches beyond ``inner`` at height ``z``."""
@@ -116,7 +163,7 @@ class RoundedCell:
             return self.middle()
         if rho <= 0:
             return self.inner()
-        return _largest(self.inner().buffer(rho, quad_segs=_QUAD_SEGS))
+        return self._keep(self._inner.buffer(rho, quad_segs=_QUAD_SEGS))
 
     def end_face(self, end: str) -> Polygon:
         """The flat face at ``"bottom"`` or ``"top"``: ``inner`` at a rounded
@@ -125,6 +172,17 @@ class RoundedCell:
             raise ValueError(f"end must be 'bottom' or 'top', got {end!r}")
         rounded = self.round_bottom if end == "bottom" else self.round_top
         return self.inner() if rounded and self.r > 0 else self.polygon
+
+    def zone_breaks(self):
+        """Heights where the section changes regime: the cell's ends and the
+        limits of its rounded end zones."""
+        zs = {self.z0, self.z1}
+        if self.r > 0:
+            if self.round_bottom:
+                zs.add(self.z0 + self.r)
+            if self.round_top:
+                zs.add(self.z1 - self.r)
+        return zs
 
     # -- measures -----------------------------------------------------------
     def volume(self) -> float:
@@ -143,9 +201,8 @@ class RoundedCell:
         if n_ends:
             x, w = leggauss(END_QUADRATURE_POINTS)
             theta = 0.25 * np.pi * (x + 1.0)            # [0, pi/2]
-            inner = self.inner()
-            areas = np.array([_largest(inner.buffer(self.r * np.sin(t),
-                                                    quad_segs=_QUAD_SEGS)).area
+            areas = np.array([self._keep(self._inner.buffer(self.r * np.sin(t),
+                                                            quad_segs=_QUAD_SEGS)).area
                               for t in theta])
             # dz = r sin(theta) dtheta; dtheta = pi/4 dx
             end = float(np.sum(w * areas * self.r * np.sin(theta)) * 0.25 * np.pi)
@@ -154,22 +211,40 @@ class RoundedCell:
 
 
 def contact_length(a: RoundedCell, b: RoundedCell, z: float,
+                   wall: Optional[LineString] = None,
                    tol: Optional[float] = None) -> float:
     """Length of the wall still shared by ``a`` and ``b`` at height ``z``.
 
-    The wall is the common boundary of the two prisms; what is left of it is
-    the part both rounded sections still reach. Zero when the wall is lost at
-    that height (or when either cell is absent there).
+    ``wall``: the wall's line (one of the walls between the two prisms); by
+    default, their whole common boundary. What is left of it is the part both
+    rounded sections still reach. Zero when the wall is lost at that height
+    (or when either cell is absent there).
     """
     sa, sb = a.section(z), b.section(z)
     if sa is None or sb is None:
         return 0.0
     if tol is None:
         tol = 1e-9 * np.sqrt(max(a.polygon.area, b.polygon.area))
-    wall = a.polygon.boundary.intersection(b.polygon.buffer(tol))
+    if wall is None:
+        wall = a.polygon.boundary.intersection(b.polygon.buffer(tol))
     if wall.length <= 0:
         return 0.0
     return float(wall.intersection(sa.buffer(tol)).intersection(sb.buffer(tol)).length)
+
+
+def contact_area(a: RoundedCell, b: RoundedCell, z0: float, z1: float,
+                 wall: Optional[LineString] = None) -> float:
+    """Area of the wall shared by ``a`` and ``b`` over [z0, z1].
+
+    The contact length is constant between the heights where either cell
+    changes regime (a section shrunk below ``r`` never reaches the wall line,
+    except through its fixed part, which does not change with z), so the area
+    is exact: the sum of the contact at the middle of each interval times its
+    length.
+    """
+    zs = sorted({z0, z1} | {z for c in (a, b) for z in c.zone_breaks() if z0 < z < z1})
+    return float(sum(contact_length(a, b, 0.5 * (lo + hi), wall) * (hi - lo)
+                     for lo, hi in zip(zs, zs[1:]) if hi > lo))
 
 
 def end_wall_area(below: RoundedCell, above: RoundedCell) -> float:
@@ -178,10 +253,36 @@ def end_wall_area(below: RoundedCell, above: RoundedCell) -> float:
     return float(below.end_face("top").intersection(above.end_face("bottom")).area)
 
 
+def _corner_angle(polygon: Polygon, coords: np.ndarray, point) -> float:
+    """Interior angle of ``polygon`` at its vertex nearest ``point``."""
+    k = int(np.argmin(np.hypot(coords[:, 0] - point[0], coords[:, 1] - point[1])))
+    v, prev, nxt = coords[k], coords[k - 1], coords[(k + 1) % len(coords)]
+    a, b = prev - v, nxt - v
+    na, nb = np.hypot(*a), np.hypot(*b)
+    if na == 0 or nb == 0:
+        return np.pi
+    ang = np.arccos(np.clip(np.dot(a, b) / (na * nb), -1.0, 1.0))
+    # reflex when the turn at v goes the other way from the outline's orientation
+    cross = (v[0] - prev[0]) * (nxt[1] - v[1]) - (v[1] - prev[1]) * (nxt[0] - v[0])
+    ccw = polygon.exterior.is_ccw
+    return float(ang if (cross > 0) == ccw else 2 * np.pi - ang)
+
+
 def _largest(geom) -> Polygon:
     """The largest polygon of ``geom`` (a buffer can split a thin cell)."""
     if geom.is_empty:
         return Polygon()
     if geom.geom_type == "Polygon":
         return geom
-    return max(geom.geoms, key=lambda g: g.area)
+    return max((g for g in geom.geoms if g.geom_type == "Polygon"),
+               key=lambda g: g.area, default=Polygon())
+
+
+def _largest_or_union(geom):
+    """``geom`` as a polygon or multipolygon (drops lines and points)."""
+    if geom.is_empty:
+        return None
+    if geom.geom_type in ("Polygon", "MultiPolygon"):
+        return geom
+    polys = [g for g in getattr(geom, "geoms", []) if g.geom_type in ("Polygon", "MultiPolygon")]
+    return unary_union(polys) if polys else None

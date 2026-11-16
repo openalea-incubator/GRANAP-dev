@@ -302,3 +302,120 @@ def test_fill_matrix_rejects_unknown_orientation(net):
     net3.export_to_adjencymatrix()
     with pytest.raises(ValueError, match="orientation"):
         net3.fill_matrix(1.0, "symplastic", "cortex", orientation="radial")
+
+
+# ---------------------------------------------------------------------------
+# Intercellular space: rounded cortex cells (doc/INTERCELLULAR_3D_PLAN.md)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def segment3d():
+    root = _small_root()
+    return root.generate_cells_3d(n_axial_repeats=3.0, aerenchyma_mode="none", seed=0)
+
+
+def _walls_by_key(net):
+    """Side and end walls by what they are (not their node id, which shifts
+    when walls are lost)."""
+    out = {}
+    for n, a in net.graph.nodes(data=True):
+        if a.get("kind") == "side":
+            out[("side", a["wall_2d"], round(a["z0"], 9), round(a["z1"], 9))] = (n, a)
+        elif a.get("kind") in ("end", "face"):
+            out[(a["kind"], a["cell_2d"], round(a["z"], 9))] = (n, a)
+    return out
+
+
+def _types(net, wid):
+    return {net.graph.nodes[c]["cell_type"] for c in net._wall_to_cells[wid]}
+
+
+def test_rounding_off_is_the_prism_network(segment3d):
+    off = Network3D(segment3d)
+    zero = Network3D(segment3d, rounding={"cortex": 0.0})
+    assert off.graph.number_of_nodes() == zero.graph.number_of_nodes()
+    assert off.graph.number_of_edges() == zero.graph.number_of_edges()
+    for n, a in off.graph.nodes(data=True):
+        assert zero.graph.nodes[n].get("area") == a.get("area")
+    with pytest.raises(ValueError):
+        Network3D(segment3d, rounding={"cortex": -0.1})
+
+
+def test_rounded_cortex_walls_shrink_and_others_do_not(segment3d):
+    off = Network3D(segment3d)
+    net = Network3D(segment3d, rounding={"cortex": 0.1})
+    before, after = _walls_by_key(off), _walls_by_key(net)
+    assert set(after) <= set(before)
+    shrunk = 0
+    for key, (wid, a) in after.items():
+        full = before[key][1]["area"]
+        if a.get("rounded"):
+            assert _types(net, wid) == {"cortex"}
+            assert a["area"] <= full + 1e-15
+            shrunk += a["area"] < full
+        else:
+            # not between two cortex cells (e.g. cortex - endodermis): unchanged
+            assert a["area"] == full, key
+    assert shrunk > 0
+    # what is missing is a cortex-cortex wall piece that lost all contact
+    lost = set(before) - set(after)
+    assert len(lost) == net.intercellular_report["side_walls_lost"] > 0
+    for key in lost:
+        assert key[0] == "side" and _types(off, before[key][0]) == {"cortex"}
+
+
+def test_rounded_cells_lose_volume_and_some_connections(segment3d):
+    net = Network3D(segment3d, rounding={"cortex": 0.1})
+    g, base = net.graph, net.n_walls + net.n_junctions
+    for k, c in enumerate(segment3d.cells):
+        v = g.nodes[base + k]["volume"]
+        if c["type"] == "cortex":
+            assert 0.9 * c["volume"] < v < c["volume"]
+        else:
+            assert v == c["volume"]
+    rep = net.intercellular_report
+    assert 0 < rep["cell_pairs_disconnected"] <= rep["cell_pairs_without_plasmodesmata"]
+    assert rep["cell_pairs_without_plasmodesmata"] < rep["cell_pairs_rounded"]
+
+
+def test_small_rounded_walls_get_no_plasmodesmata(segment3d):
+    net = Network3D(segment3d, rounding={"cortex": 0.1}, min_plasmodesmata_area=1e-3)
+    g = net.graph
+    for wid in range(net.n_walls):
+        a = g.nodes[wid]
+        cells = net._wall_to_cells[wid]
+        if a.get("rounded") and len(cells) == 2 and a["area"] < 1e-3:
+            # the membranes stay (apoplastic path), the plasmodesmata do not,
+            # unless another wall between the same two cells carries them
+            assert all(g.has_edge(c, wid) for c in cells)
+    # with a threshold above every wall, no cortex-cortex plasmodesmata remain
+    huge = Network3D(segment3d, rounding={"cortex": 0.1}, min_plasmodesmata_area=1.0)
+    base = huge.n_walls + huge.n_junctions
+    for u, v, e in huge.graph.edges(data=True):
+        if e.get("path") == "plasmodesmata":
+            types = {huge.graph.nodes[u]["cell_type"], huge.graph.nodes[v]["cell_type"]}
+            assert types != {"cortex"}
+    rep = huge.intercellular_report
+    assert rep["cell_pairs_without_plasmodesmata"] == rep["cell_pairs_rounded"]
+
+
+def test_tiny_walls_get_no_plasmodesmata_rounded_or_not(segment3d):
+    """The plasmodesmata limit is about the wall, not the rounding: a sliver
+    of wall (rows of two files ending at almost the same height) keeps its
+    membranes but carries no plasmodesmata. 0 restores every link."""
+    net = Network3D(segment3d)                      # no rounding, 1 µm^2
+    free = Network3D(segment3d, min_plasmodesmata_area=0.0)
+    assert free.walls_without_plasmodesmata == 0
+    assert net.walls_without_plasmodesmata > 0
+    g = net.graph
+    tiny = [w for w in range(net.n_walls)
+            if len(net._wall_to_cells[w]) == 2 and g.nodes[w]["area"] < 1e-6]
+    assert len(tiny) == net.walls_without_plasmodesmata
+    for w in tiny:
+        u, v = net._wall_to_cells[w]
+        assert g.has_edge(u, w) and g.has_edge(v, w)       # apoplastic path kept
+    n_pd = lambda n: sum(1 for *_, e in n.graph.edges(data=True)
+                         if e.get("path") == "plasmodesmata")
+    assert n_pd(net) < n_pd(free)
+    with pytest.raises(ValueError):
+        Network3D(segment3d, min_plasmodesmata_area=-1.0)

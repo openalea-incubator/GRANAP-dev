@@ -34,6 +34,20 @@ the cells on each side, plus ``"outerwall"`` on the surface; an end wall the
 sum of ``end_wall_thickness`` of the rows below and above; a face the
 ``end_wall_thickness`` of its one row (the other half belongs to the next
 segment).  Types missing from a dict take its ``"default"`` (logged).
+
+Intercellular space (``rounding``, off by default; see
+doc/INTERCELLULAR_3D_PLAN.md and :mod:`intercellular_3d`): the cells of the
+listed tissues are rounded by a fraction of their diameter, so the walls
+between two of them shrink. A side wall's area becomes the contact the two
+rounded cells keep over its height; an end wall's, the overlap of the two
+rounded ends.  A wall with no contact left is not built: the two cells are no
+longer connected there.  Walls against another tissue are not reduced
+(space opens only between rounded cells, as in 2D).  ``intercellular_report``
+counts what was changed.
+
+Plasmodesmata need a contact surface: any wall between two cells (rounded or
+not) with less area than ``min_plasmodesmata_area`` (1 µm^2 by default) keeps
+its apoplastic path but gets no plasmodesmata.  0 = every wall gets them.
 """
 
 import logging
@@ -41,12 +55,19 @@ from bisect import bisect_right
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from shapely.geometry import LineString
 
 from openalea.granap.network_base import AbstractNetwork
+from openalea.granap.intercellular_3d import (RoundedCell, border_region, contact_area,
+                                              end_wall_area, rounding_radius)
 
 log = logging.getLogger(__name__)
 
 Thickness = Union[float, Dict[str, float]]
+
+#: Smallest wall area (mm^2) that carries plasmodesmata: 1 µm^2, about one
+#: small pit field.
+DEFAULT_MIN_PLASMODESMATA_AREA = 1e-6
 
 
 def _merge_breaks(values, tol: float) -> List[float]:
@@ -68,13 +89,20 @@ class Network3D(AbstractNetwork):
             ``DEFAULT_CELL_WALL_THICKNESS`` by default), or one value for all.
         end_wall_thickness: per-type thickness of the end walls and faces;
             ``None`` = the same as ``cell_wall_thickness``.
+        rounding: ``{tissue: fraction}``; the cells of each tissue are rounded
+            by ``fraction`` x their diameter (intercellular space). ``None``
+            or ``{}``: no rounding, the walls of the prisms.
+        min_plasmodesmata_area: a wall between two cells with less area than
+            this (mm^2) gets no plasmodesmata (its membranes stay). 0 = no limit.
     """
 
     # Read by consumers (MECHA) to switch to their 3D path; a 2D network has none.
     dimension = 3
 
     def __init__(self, result, cell_wall_thickness: Optional[Thickness] = None,
-                 end_wall_thickness: Optional[Thickness] = None):
+                 end_wall_thickness: Optional[Thickness] = None,
+                 rounding: Optional[Dict[str, float]] = None,
+                 min_plasmodesmata_area: float = DEFAULT_MIN_PLASMODESMATA_AREA):
         super().__init__()
         self._cells_table = None
         from openalea.granap.anatomy_writer import DEFAULT_CELL_WALL_THICKNESS
@@ -86,6 +114,19 @@ class Network3D(AbstractNetwork):
                                     else cell_wall_thickness)
         self.end_wall_thickness = (self.cell_wall_thickness if end_wall_thickness is None
                                    else end_wall_thickness)
+        bad = {t: f for t, f in (rounding or {}).items() if f < 0}
+        if bad:
+            raise ValueError(f"rounding fractions must be >= 0, got {bad}")
+        self.rounding = {t: float(f) for t, f in (rounding or {}).items() if f > 0}
+        if min_plasmodesmata_area < 0:
+            raise ValueError(f"min_plasmodesmata_area must be >= 0, got {min_plasmodesmata_area}")
+        self.min_plasmodesmata_area = float(min_plasmodesmata_area)
+        #: walls between two cells that got no plasmodesmata (too small)
+        self.walls_without_plasmodesmata = 0
+        self.intercellular_report = dict(rounded_cells=0, side_walls_reduced=0,
+                                         side_walls_lost=0, end_walls_reduced=0,
+                                         cell_pairs_rounded=0, cell_pairs_disconnected=0,
+                                         cell_pairs_without_plasmodesmata=0)
         self._build_anatnetwork()
 
     # ------------------------------------------------------------------
@@ -138,6 +179,17 @@ class Network3D(AbstractNetwork):
                   for c2d, ks in rows.items()}
         perimeter2d = {c2d: gdf.loc[c2d, "geometry"].length for c2d in rows}
 
+        # ---- rounded cells (intercellular space) ------------------------
+        rounded = self._rounded_cells(rows, cells3d, gdf, walls2d, walls_of_cell, tol)
+        report = self.intercellular_report
+        pair_walls: Dict[tuple, List[float]] = {}   # rounded cell pair -> wall areas
+        wall_line = {}
+
+        def line_of(wi):
+            if wi not in wall_line:
+                wall_line[wi] = LineString(walls2d[wi]["coords"])
+            return wall_line[wi]
+
         # ---- walls ------------------------------------------------------
         wall_nodes: List[dict] = []      # attributes, in id order
         wall_cells: List[List[int]] = []  # 3D cell indices on each side
@@ -155,11 +207,21 @@ class Network3D(AbstractNetwork):
                 t = sum(thick(self.cell_wall_thickness, cells3d[k]["type"]) for k in ks)
                 if len(ks) == 1:
                     t += thick(self.cell_wall_thickness, "outerwall")
+                area = w["length"] * (z1 - z0)
+                reduced = len(ks) == 2 and all(k in rounded for k in ks)
+                if reduced:
+                    area = contact_area(rounded[ks[0]], rounded[ks[1]], z0, z1, line_of(wi))
+                    report["side_walls_reduced"] += 1
+                    pair_walls.setdefault(tuple(sorted(ks)), []).append(area)
+                    if area <= 0:
+                        report["side_walls_lost"] += 1
+                        continue
                 wid = len(wall_nodes)
                 wall_nodes.append(dict(kind="side", orientation="lateral",
                                        position=(mx, my, zm), length=w["length"],
-                                       height=z1 - z0, area=w["length"] * (z1 - z0),
-                                       wall_thickness=t, z0=z0, z1=z1, wall_2d=w["id"]))
+                                       height=z1 - z0, area=area,
+                                       wall_thickness=t, z0=z0, z1=z1, wall_2d=w["id"],
+                                       rounded=reduced))
                 wall_cells.append(ks)
                 side_of.setdefault(wi, []).append((z0, z1, wid))
 
@@ -173,11 +235,17 @@ class Network3D(AbstractNetwork):
                 ks = [k for k in (below, above) if k is not None]
                 t = sum(thick(self.end_wall_thickness, cells3d[k]["type"]) for k in ks)
                 face = len(ks) == 1
+                area = area2d[c2d]
+                reduced = not face and all(k in rounded for k in ks)
+                if reduced:
+                    area = end_wall_area(rounded[below], rounded[above])
+                    report["end_walls_reduced"] += 1
+                    pair_walls.setdefault(tuple(sorted(ks)), []).append(area)
                 wid = len(wall_nodes)
                 wall_nodes.append(dict(kind="face" if face else "end", orientation="axial",
                                        position=(cx, cy, z), length=perimeter2d[c2d],
-                                       area=area2d[c2d], wall_thickness=t, z=z,
-                                       cell_2d=c2d, boundary=face))
+                                       area=area, wall_thickness=t, z=z,
+                                       cell_2d=c2d, boundary=face, rounded=reduced))
                 wall_cells.append(ks)
                 axial_at[(c2d, z)] = wid
 
@@ -224,6 +292,15 @@ class Network3D(AbstractNetwork):
 
         self._wall_to_cells = {wid: [cnode(k) for k in ks] for wid, ks in enumerate(wall_cells)}
 
+        # rounded cells: their own volume; pairs of rounded cells that lost
+        # every wall, or every wall large enough for plasmodesmata
+        for k, rc in rounded.items():
+            g.nodes[cnode(k)]["volume"] = rc.volume()
+        report["cell_pairs_rounded"] = len(pair_walls)
+        report["cell_pairs_disconnected"] = sum(1 for a in pair_walls.values() if max(a) <= 0)
+        report["cell_pairs_without_plasmodesmata"] = sum(
+            1 for a in pair_walls.values() if max(a) < self.min_plasmodesmata_area)
+
         def vec(a, b):
             d = np.asarray(g.nodes[b]["position"], float) - np.asarray(g.nodes[a]["position"], float)
             return d, float(np.linalg.norm(d))
@@ -265,7 +342,9 @@ class Network3D(AbstractNetwork):
                 g.add_edge(cnode(k), wid, path="membrane", length=a["length"], area=a["area"],
                            dist=dist, d_vec=d, wall_thickness=a["wall_thickness"],
                            orientation=a["orientation"])
-            if len(ks) == 2:
+            if len(ks) == 2 and a["area"] < self.min_plasmodesmata_area:
+                self.walls_without_plasmodesmata += 1
+            elif len(ks) == 2:
                 u, v = cnode(ks[0]), cnode(ks[1])
                 d, dist = vec(u, v)
                 if g.has_edge(u, v):        # two 2D walls between the same pair of rows
@@ -279,6 +358,49 @@ class Network3D(AbstractNetwork):
         if missing:
             log.info("Network3D: no wall thickness for %s; using the 'default' entry.",
                      ", ".join(sorted(missing)))
+        if self.rounding:
+            log.info("Network3D: intercellular space in %s: %s",
+                     ", ".join(sorted(self.rounding)), report)
+        if self.walls_without_plasmodesmata:
+            log.info("Network3D: %d wall(s) under %g mm^2 get no plasmodesmata.",
+                     self.walls_without_plasmodesmata, self.min_plasmodesmata_area)
+
+    def _rounded_cells(self, rows, cells3d, gdf, walls2d, walls_of_cell, tol):
+        """``{3D cell index: RoundedCell}`` for the cells of the rounded tissues."""
+        if not self.rounding:
+            return {}
+        res = self.result
+        diameter = res.section["cell_diameter"]
+        types2d = res.section["type"]
+        out = {}
+        for c2d, ks in rows.items():
+            # by the 2D tissue; rows retyped in 3D (aerenchyma "after") are
+            # skipped below, their interaction with the space is step 6
+            f = self.rounding.get(types2d.loc[c2d])
+            if not f:
+                continue
+            poly = gdf.loc[c2d, "geometry"]
+            if poly.geom_type != "Polygon":
+                poly = max(poly.geoms, key=lambda g: g.area)
+            r = rounding_radius(poly, float(diameter.loc[c2d]), f)
+            # border: the walls of this cell that do not face another rounded cell
+            border = []
+            for wi in walls_of_cell.get(c2d, []):
+                others = [c for c in walls2d[wi]["cells"] if c != c2d]
+                if not others or any(types2d.loc[o] not in self.rounding for o in others):
+                    border.append(LineString(walls2d[wi]["coords"]))
+            fixed = border_region(poly, border, r)
+            for k in ks:
+                c = cells3d[k]
+                if c["type"] != types2d.loc[c2d]:
+                    continue
+                lo, hi = c["z0"] > res.z_min + tol, c["z1"] < res.z_max - tol
+                n_ends = int(lo) + int(hi)
+                rk = min(r, (c["z1"] - c["z0"]) / n_ends) if n_ends else r
+                out[k] = RoundedCell(poly, c["z0"], c["z1"], rk, round_bottom=lo,
+                                     round_top=hi, fixed=fixed)
+        self.intercellular_report["rounded_cells"] = len(out)
+        return out
 
     # ------------------------------------------------------------------
     @property
