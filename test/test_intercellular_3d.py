@@ -1,0 +1,109 @@
+"""Geometry of rounded cells (intercellular_3d.py)."""
+
+import numpy as np
+import pytest
+from shapely.geometry import Point, Polygon, box
+
+from openalea.granap.intercellular_3d import (
+    MAX_RADIUS_FRACTION, RoundedCell, contact_length, end_wall_area,
+    inscribed_radius, rounding_radius)
+
+
+def rounded_box_volume(a, b, h, r, n_ends=2):
+    """Exact volume of the box a x b x h with every edge rounded by r, when
+    ``n_ends`` of its two ends are rounded (the others are flat cut faces)."""
+    # along the box: the rounded rectangle, over the height that is not an end zone
+    rect = a * b - (4 - np.pi) * r * r
+    straight = h - n_ends * r
+    # one rounded end: the rectangle shrunk by r, grown by rho = r sin(theta)
+    # area(rho) = (a-2r)(b-2r) + 2 (a-2r + b-2r) rho + pi rho^2, integrated over the end
+    inner, per = (a - 2 * r) * (b - 2 * r), 2 * ((a - 2 * r) + (b - 2 * r))
+    end = inner * r + per * (np.pi * r * r / 4) + np.pi * (2 * r ** 3 / 3)
+    return rect * straight + n_ends * end
+
+
+def test_r_zero_is_the_prism():
+    p = box(0, 0, 2, 1)
+    c = RoundedCell(p, 0.0, 5.0, 0.0)
+    assert c.section(2.5).equals(p)
+    assert c.volume() == pytest.approx(10.0)
+    assert c.end_face("top").equals(p)
+
+
+def test_square_prism_matches_the_rounded_box():
+    a, b, h, r = 2.0, 1.0, 5.0, 0.2
+    c = RoundedCell(box(0, 0, a, b), 0.0, h, r)
+    assert c.volume() == pytest.approx(rounded_box_volume(a, b, h, r), rel=1e-4)
+    # the section along the cell: the rectangle with rounded corners
+    assert c.section(2.5).area == pytest.approx(a * b - (4 - np.pi) * r * r, rel=1e-3)
+    # at a rounded end: the rectangle shrunk by r
+    assert c.section(0.0).area == pytest.approx((a - 2 * r) * (b - 2 * r), rel=1e-6)
+
+
+def test_cut_faces_are_not_rounded():
+    a, b, h, r = 2.0, 1.0, 5.0, 0.2
+    c = RoundedCell(box(0, 0, a, b), 0.0, h, r, round_bottom=False)
+    assert c.section(0.0).area == pytest.approx(c.section(2.5).area)
+    assert c.end_face("bottom").area == pytest.approx(a * b)
+    assert c.end_face("top").area == pytest.approx((a - 2 * r) * (b - 2 * r))
+    assert c.volume() == pytest.approx(rounded_box_volume(a, b, h, r, n_ends=1), rel=1e-4)
+
+
+def test_a_concave_corner_is_not_rounded():
+    # an L shape: its reflex corner at (1, 1) stays on the outline
+    L = Polygon([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)])
+    c = RoundedCell(L, 0.0, 5.0, 0.2)
+    sec = c.section(2.5)
+    assert sec.boundary.distance(Point(1, 1)) < 1e-9
+    # its convex corners are rounded
+    assert sec.boundary.distance(Point(2, 0)) > 0.05
+
+
+def test_the_radius_is_capped_for_a_narrow_cell():
+    thin = box(0, 0, 1.0, 0.1)
+    r = rounding_radius(thin, cell_diameter=1.0, fraction=0.5)
+    assert r == pytest.approx(MAX_RADIUS_FRACTION * inscribed_radius(thin), rel=1e-2)
+    c = RoundedCell(thin, 0.0, 5.0, r)
+    assert c.section(2.5).area > 0
+    assert rounding_radius(box(0, 0, 1, 1), 1.0, 0.1) == pytest.approx(0.1)
+    with pytest.raises(ValueError):
+        rounding_radius(thin, 1.0, -0.1)
+
+
+def test_contact_length_shrinks_and_can_be_lost():
+    # two squares side by side, sharing the wall x = 1, 0 <= y <= 1
+    left = RoundedCell(box(0, 0, 1, 1), 0.0, 5.0, 0.1)
+    right = RoundedCell(box(1, 0, 2, 1), 0.0, 5.0, 0.1)
+    # along the cells, each end of the wall retreats by r (right-angle corners)
+    assert contact_length(left, right, 2.5) == pytest.approx(1.0 - 2 * 0.1, abs=1e-6)
+    # at the rounded end, both sections are shrunk by r
+    assert contact_length(left, right, 0.0) == pytest.approx(0.0, abs=1e-6)
+    # a short wall: two cells that touch over 0.15 only lose it with r = 0.1
+    a = RoundedCell(box(0, 0, 1, 1), 0.0, 5.0, 0.1)
+    b = RoundedCell(box(1, 0.85, 2, 1.85), 0.0, 5.0, 0.1)
+    assert contact_length(a, b, 2.5) == pytest.approx(0.0, abs=1e-6)
+    # not touching, or not at that height
+    far = RoundedCell(box(3, 0, 4, 1), 0.0, 5.0, 0.1)
+    assert contact_length(left, far, 2.5) == 0.0
+    assert contact_length(left, right, 6.0) == 0.0
+
+
+def test_end_wall_between_two_rows():
+    p = box(0, 0, 1, 1)
+    below = RoundedCell(p, 0.0, 2.0, 0.1)
+    above = RoundedCell(p, 2.0, 4.0, 0.1)
+    assert end_wall_area(below, above) == pytest.approx(0.8 * 0.8, rel=1e-6)
+    # an unrounded pair keeps the whole face
+    assert end_wall_area(RoundedCell(p, 0.0, 2.0, 0.0),
+                         RoundedCell(p, 2.0, 4.0, 0.0)) == pytest.approx(1.0)
+
+
+def test_bad_cells_are_rejected():
+    with pytest.raises(ValueError):
+        RoundedCell(box(0, 0, 1, 1), 1.0, 1.0, 0.1)
+    with pytest.raises(ValueError):
+        RoundedCell(box(0, 0, 1, 1), 0.0, 1.0, -0.1)
+    with pytest.raises(ValueError):
+        RoundedCell(box(0, 0, 1, 1), 0.0, 0.1, 0.1)   # two ends of 0.1 in 0.1
+    with pytest.raises(ValueError):
+        RoundedCell(box(0, 0, 1, 1), 0.0, 1.0, 0.1).end_face("side")
