@@ -43,7 +43,9 @@ rounded cells keep over its height; an end wall's, the overlap of the two
 rounded ends.  A wall with no contact left is not built: the two cells are no
 longer connected there.  Walls against another tissue are not reduced
 (space opens only between rounded cells, as in 2D).  ``intercellular_report``
-counts what was changed.
+counts what was changed.  ``space_pieces`` lists the space (not network
+nodes yet): one ``channel`` per vertical junction piece where rounded cells
+meet, over the height where they are away from their rounded ends.
 
 Plasmodesmata need a contact surface: any wall between two cells (rounded or
 not) with less area than ``min_plasmodesmata_area`` (1 µm^2 by default) keeps
@@ -55,11 +57,12 @@ from bisect import bisect_right
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from openalea.granap.network_base import AbstractNetwork
 from openalea.granap.intercellular_3d import (RoundedCell, border_region, contact_area,
-                                              end_wall_area, rounding_radius)
+                                              end_wall_area, junction_pocket,
+                                              rounding_radius)
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +71,10 @@ Thickness = Union[float, Dict[str, float]]
 #: Smallest wall area (mm^2) that carries plasmodesmata: 1 µm^2, about one
 #: small pit field.
 DEFAULT_MIN_PLASMODESMATA_AREA = 1e-6
+
+# 2D junctions are keyed by their coordinates rounded to 1e-6 mm
+# (anatomy_writer): a pocket "reaches" a junction within twice that.
+JUNCTION_KEY_TOL = 2e-6
 
 
 def _merge_breaks(values, tol: float) -> List[float]:
@@ -123,10 +130,12 @@ class Network3D(AbstractNetwork):
         self.min_plasmodesmata_area = float(min_plasmodesmata_area)
         #: walls between two cells that got no plasmodesmata (too small)
         self.walls_without_plasmodesmata = 0
+        #: intercellular space pieces (step 3; not network nodes yet)
+        self.space_pieces: List[dict] = []
         self.intercellular_report = dict(rounded_cells=0, side_walls_reduced=0,
                                          side_walls_lost=0, end_walls_reduced=0,
                                          cell_pairs_rounded=0, cell_pairs_disconnected=0,
-                                         cell_pairs_without_plasmodesmata=0)
+                                         cell_pairs_without_plasmodesmata=0, channels=0)
         self._build_anatnetwork()
 
     # ------------------------------------------------------------------
@@ -261,6 +270,9 @@ class Network3D(AbstractNetwork):
                                        length=z1 - z0, z0=z0, z1=z1,
                                        junction_2d=reg.junction_ids[j]))
                 vertical_of.setdefault(j, []).append((z0, z1, jid))
+        if rounded:
+            self._junction_channels(vertical_of, walls_at_junction, walls2d, rows, row_at,
+                                    rounded, gdf, reg.junction_ids)
         rim_at: Dict[Tuple[int, float], int] = {}  # (2D wall index, z) -> junction id
         for wi, zs in enumerate(wall_breaks):
             w = walls2d[wi]
@@ -401,6 +413,68 @@ class Network3D(AbstractNetwork):
                                      round_top=hi, fixed=fixed)
         self.intercellular_report["rounded_cells"] = len(out)
         return out
+
+    def _junction_channels(self, vertical_of, walls_at_junction, walls2d, rows, row_at,
+                           rounded, gdf, junction_ids):
+        """Fill ``self.space_pieces`` with the channels along the 2D junctions.
+
+        One channel per vertical junction piece (option A: a channel is cut at
+        every end of a cell around its junction), over the part of the piece
+        where every cell around it is away from its rounded ends: there the
+        sections are constant, so the channel is a prism of the pocket.  The
+        end zones belong to the horizontal channels at the cell ends (step 3b).
+        """
+        poly_of = {}
+
+        def polygon(c2d):
+            if c2d not in poly_of:
+                p = gdf.loc[c2d, "geometry"]
+                poly_of[c2d] = p if p.geom_type == "Polygon" else max(p.geoms, key=lambda g: g.area)
+            return poly_of[c2d]
+
+        pockets = {}   # (junction, (3D cell, r) ...) -> pocket; rows of one file share it
+        for j, pieces in vertical_of.items():
+            wis = walls_at_junction[j]
+            cells_here = sorted({c for wi in wis for c in walls2d[wi]["cells"]})
+            others = {walls2d[wi][end] for wi in wis for end in ("junc_start", "junc_end")} - {j}
+            for z0, z1, jid in pieces:
+                ks = [row_at(c, 0.5 * (z0 + z1)) for c in cells_here]
+                if sum(k in rounded for k in ks) < 2:
+                    continue
+                # where every rounded cell around is in its constant middle part
+                lo, hi = z0, z1
+                for k in ks:
+                    rc = rounded.get(k)
+                    if rc is None or rc.r == 0:
+                        continue
+                    if rc.round_bottom:
+                        lo = max(lo, rc.z0 + rc.r)
+                    if rc.round_top:
+                        hi = min(hi, rc.z1 - rc.r)
+                if hi <= lo:
+                    continue
+                key = (j, tuple((c, rounded[k].r if k in rounded else 0.0)
+                                for c, k in zip(cells_here, ks)))
+                if key not in pockets:
+                    secs = [rounded[k].middle() if k in rounded else polygon(c)
+                            for c, k in zip(cells_here, ks)]
+                    pockets[key] = (junction_pocket(j, [polygon(c) for c in cells_here], secs,
+                                                    reach=JUNCTION_KEY_TOL), secs)
+                pocket, secs = pockets[key]
+                if pocket is None:
+                    continue
+                tol = 1e-6 * np.sqrt(pocket.area)
+                # the cells whose rounded surface lines the pocket, and how much
+                lining = {k: float(pocket.boundary.intersection(s.buffer(tol)).length) * (hi - lo)
+                          for k, s in zip(ks, secs) if k in rounded}
+                self.space_pieces.append(dict(
+                    kind="channel", junction_2d=junction_ids[j], junction=jid,
+                    z0=lo, z1=hi, area=float(pocket.area), volume=float(pocket.area) * (hi - lo),
+                    lining={k: a for k, a in lining.items() if a > 0},
+                    # other junctions this pocket reaches: a wall between them vanished (step 3c)
+                    reaches=sorted(junction_ids[o] for o in others
+                                   if pocket.distance(Point(o)) <= JUNCTION_KEY_TOL)))
+        self.intercellular_report["channels"] = len(self.space_pieces)
 
     # ------------------------------------------------------------------
     @property

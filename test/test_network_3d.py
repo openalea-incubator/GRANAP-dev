@@ -419,3 +419,24 @@ def test_tiny_walls_get_no_plasmodesmata_rounded_or_not(segment3d):
     assert n_pd(net) < n_pd(free)
     with pytest.raises(ValueError):
         Network3D(segment3d, min_plasmodesmata_area=-1.0)
+
+
+def test_channels_run_along_cortex_junctions_only(segment3d):
+    """Step 3a: one channel per vertical junction piece between rounded cells,
+    lined by cortex cells only (border rule); none without rounding."""
+    assert Network3D(segment3d).space_pieces == []
+    net = Network3D(segment3d, rounding={"cortex": 0.1})
+    channels = [p for p in net.space_pieces if p["kind"] == "channel"]
+    assert channels and net.intercellular_report["channels"] == len(channels)
+    lost = 0.0
+    for n, a in net.graph.nodes(data=True):
+        if a.get("cell_type") == "cortex":
+            c = segment3d.cells[n - net.n_walls - net.n_junctions]
+            lost += c["volume"] - a["volume"]
+    for p in channels:
+        assert net.graph.nodes[net.n_walls + p["junction"]]["kind"] == "vertical"
+        assert len(p["lining"]) >= 3
+        assert all(segment3d.cells[k]["type"] == "cortex" for k in p["lining"])
+        assert p["volume"] == pytest.approx(p["area"] * (p["z1"] - p["z0"]))
+    # the channels hold part of what the cells lost (the rest: the cell ends, step 3b)
+    assert 0 < sum(p["volume"] for p in channels) < lost

@@ -253,6 +253,34 @@ def end_wall_area(below: RoundedCell, above: RoundedCell) -> float:
     return float(below.end_face("top").intersection(above.end_face("bottom")).area)
 
 
+def junction_pocket(point, polygons, sections, tol: Optional[float] = None,
+                    reach: Optional[float] = None):
+    """The space at a 2D junction, in the cross-section of a channel.
+
+    ``polygons``: the prism polygons of the cells around the junction;
+    ``sections``: their sections at that height, in the same order (the
+    polygon itself for a cell that is not rounded). The space is the part of
+    the polygons' union that no section covers; the pocket is the piece of it
+    that reaches ``point`` (the junction). ``None`` when there is none (on a
+    band border, the fixed parts close it).
+
+    The sections are grown by ``tol`` first, so that the float slivers left
+    along the flat walls do not count as space. ``reach``: how close to
+    ``point`` a piece must come (default ``2 tol``; more when ``point`` is a
+    rounded junction key).
+    """
+    if tol is None:
+        tol = 1e-9 * np.sqrt(max(p.area for p in polygons))
+    band = unary_union(polygons)
+    gap = band.difference(unary_union([s.buffer(tol) for s in sections if s is not None]))
+    if gap.is_empty:
+        return None
+    p = Point(point)
+    near = [g for g in getattr(gap, "geoms", [gap])
+            if g.geom_type == "Polygon" and g.distance(p) <= (2 * tol if reach is None else reach)]
+    return _largest_or_union(unary_union(near)) if near else None
+
+
 def _corner_angle(polygon: Polygon, coords: np.ndarray, point) -> float:
     """Interior angle of ``polygon`` at its vertex nearest ``point``."""
     k = int(np.argmin(np.hypot(coords[:, 0] - point[0], coords[:, 1] - point[1])))

@@ -6,7 +6,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 from openalea.granap.intercellular_3d import (
     MAX_RADIUS_FRACTION, RoundedCell, border_region, contact_area, contact_length, end_wall_area,
-    inscribed_radius, rounding_radius)
+    inscribed_radius, junction_pocket, rounding_radius)
 
 
 def rounded_box_volume(a, b, h, r, n_ends=2):
@@ -138,3 +138,40 @@ def test_contact_area_of_two_rounded_squares():
     # an overlap shorter than 2r: both cells are in their end zones, no contact
     late = RoundedCell(box(1, 0, 2, 1), h - 0.15, h + 3.0, r)
     assert contact_area(left, late, h - 0.15, h) == 0.0
+
+
+CORNER = (1 - np.pi / 4)     # space at one right-angle corner, in r^2 (0.215)
+# The arcs are polygons (_QUAD_SEGS per quarter) just inside the circle: the
+# pocket is about 3e-4 r^2 too large per corner, 0.15% of its area.
+POCKET_REL = 2e-3
+
+
+def test_pocket_of_four_squares_is_four_corners():
+    r = 0.1
+    polys = [box(0, 0, 1, 1), box(1, 0, 2, 1), box(0, 1, 1, 2), box(1, 1, 2, 2)]
+    secs = [RoundedCell(p, 0.0, 5.0, r).middle() for p in polys]
+    pocket = junction_pocket((1, 1), polys, secs)
+    assert pocket.area == pytest.approx(4 * CORNER * r * r, rel=POCKET_REL)
+    # only the pocket at the junction, not the free outer corners of the box
+    assert pocket.distance(Point(0, 0)) > 0.5
+
+
+def test_pocket_of_a_t_junction():
+    """Two corners meet the straight side of a third cell: two corners of space."""
+    r = 0.1
+    polys = [box(0, 0, 1, 1), box(1, 0, 2, 1), box(0, 1, 2, 2)]
+    secs = [RoundedCell(p, 0.0, 5.0, r).middle() for p in polys]
+    pocket = junction_pocket((1, 1), polys, secs)
+    assert pocket.area == pytest.approx(2 * CORNER * r * r, rel=POCKET_REL)
+
+
+def test_no_pocket_against_a_cell_that_is_not_rounded():
+    """Border rule: the third cell is another tissue, so the two rounded cells
+    keep their corners against it, and no space opens at the junction."""
+    r = 0.1
+    a, b, other = box(0, 0, 1, 1), box(1, 0, 2, 1), box(0, 1, 2, 2)
+    fa = border_region(a, [LineString([(0, 1), (1, 1)])], r)
+    fb = border_region(b, [LineString([(1, 1), (2, 1)])], r)
+    secs = [RoundedCell(a, 0.0, 5.0, r, fixed=fa).middle(),
+            RoundedCell(b, 0.0, 5.0, r, fixed=fb).middle(), other]
+    assert junction_pocket((1, 1), [a, b, other], secs) is None
