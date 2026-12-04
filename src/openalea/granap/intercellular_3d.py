@@ -253,32 +253,63 @@ def end_wall_area(below: RoundedCell, above: RoundedCell) -> float:
     return float(below.end_face("top").intersection(above.end_face("bottom")).area)
 
 
-def junction_pocket(point, polygons, sections, tol: Optional[float] = None,
-                    reach: Optional[float] = None):
-    """The space at a 2D junction, in the cross-section of a channel.
+def space_touching(targets, polygons, sections, tol: Optional[float] = None,
+                   reach: Optional[float] = None, band=None, grown: bool = False):
+    """The space between cells that touches any of ``targets``.
 
-    ``polygons``: the prism polygons of the cells around the junction;
-    ``sections``: their sections at that height, in the same order (the
-    polygon itself for a cell that is not rounded). The space is the part of
-    the polygons' union that no section covers; the pocket is the piece of it
-    that reaches ``point`` (the junction). ``None`` when there is none (on a
-    band border, the fixed parts close it).
+    ``polygons``: the prism polygons of the cells around; ``sections``: their
+    sections at one height, in the same order (the polygon itself for a cell
+    that is not rounded). The space is the part of the polygons' union that no
+    section covers; the result is its pieces within ``reach`` of a target
+    (default ``2 tol``), or ``None``.
 
     The sections are grown by ``tol`` first, so that the float slivers left
-    along the flat walls do not count as space. ``reach``: how close to
-    ``point`` a piece must come (default ``2 tol``; more when ``point`` is a
-    rounded junction key).
+    along the flat walls do not count as space. For repeated calls on the same
+    cells: ``band``, the union of ``polygons`` computed once; ``grown=True``
+    when the sections are already grown by ``tol``.
     """
     if tol is None:
         tol = 1e-9 * np.sqrt(max(p.area for p in polygons))
-    band = unary_union(polygons)
-    gap = band.difference(unary_union([s.buffer(tol) for s in sections if s is not None]))
+    if reach is None:
+        reach = 2 * tol
+    if band is None:
+        band = unary_union(polygons)
+    if not grown:
+        sections = [s.buffer(tol) for s in sections if s is not None]
+    gap = band.difference(unary_union([s for s in sections if s is not None]))
     if gap.is_empty:
         return None
-    p = Point(point)
     near = [g for g in getattr(gap, "geoms", [gap])
-            if g.geom_type == "Polygon" and g.distance(p) <= (2 * tol if reach is None else reach)]
+            if g.geom_type == "Polygon" and min(g.distance(t) for t in targets) <= reach]
     return _largest_or_union(unary_union(near)) if near else None
+
+
+def junction_pocket(point, polygons, sections, tol: Optional[float] = None,
+                    reach: Optional[float] = None):
+    """The space at a 2D junction, in the cross-section of a channel: the
+    piece of space (:func:`space_touching`) that reaches ``point``. ``None``
+    when there is none (on a band border, the fixed parts close it).
+    ``reach``: more than the default when ``point`` is a rounded junction key.
+    """
+    return space_touching([Point(point)], polygons, sections, tol, reach)
+
+
+def integrate_over_z(f, breaks, n: int = END_QUADRATURE_POINTS) -> float:
+    """Integral of ``f(z)`` over the sorted heights ``breaks``, with ``n``
+    Gauss-Legendre points per interval in the variable u, z = a + (b - a)(1 -
+    cos(pi u)) / 2: an area that varies like a square root at either end of an
+    interval (a rounded cell end) becomes smooth in u.
+    """
+    x, w = leggauss(n)
+    u = 0.5 * (x + 1.0)
+    total = 0.0
+    for a, b in zip(breaks, breaks[1:]):
+        if b <= a:
+            continue
+        z = a + (b - a) * 0.5 * (1.0 - np.cos(np.pi * u))
+        dz = (b - a) * 0.5 * np.pi * np.sin(np.pi * u)       # dz/du
+        total += 0.5 * float(sum(wi * f(zi) * di for wi, zi, di in zip(w, z, dz)))
+    return total
 
 
 def _corner_angle(polygon: Polygon, coords: np.ndarray, point) -> float:

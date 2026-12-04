@@ -45,7 +45,9 @@ longer connected there.  Walls against another tissue are not reduced
 (space opens only between rounded cells, as in 2D).  ``intercellular_report``
 counts what was changed.  ``space_pieces`` lists the space (not network
 nodes yet): one ``channel`` per vertical junction piece where rounded cells
-meet, over the height where they are away from their rounded ends.
+meet, over the height where they are away from their rounded ends; one
+``ring`` per cell end, the space within ``r`` of it (rings of neighbouring
+files that overlap in height are one piece).
 
 Plasmodesmata need a contact surface: any wall between two cells (rounded or
 not) with less area than ``min_plasmodesmata_area`` (1 µm^2 by default) keeps
@@ -58,10 +60,12 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 from shapely.geometry import LineString, Point
+from shapely.ops import unary_union
+from shapely.prepared import prep
 
 from openalea.granap.network_base import AbstractNetwork
 from openalea.granap.intercellular_3d import (RoundedCell, border_region, contact_area,
-                                              end_wall_area, junction_pocket,
+                                              end_wall_area, integrate_over_z, junction_pocket,
                                               rounding_radius)
 
 log = logging.getLogger(__name__)
@@ -135,7 +139,8 @@ class Network3D(AbstractNetwork):
         self.intercellular_report = dict(rounded_cells=0, side_walls_reduced=0,
                                          side_walls_lost=0, end_walls_reduced=0,
                                          cell_pairs_rounded=0, cell_pairs_disconnected=0,
-                                         cell_pairs_without_plasmodesmata=0, channels=0)
+                                         cell_pairs_without_plasmodesmata=0, channels=0,
+                                         rings=0, rings_merged=0)
         self._build_anatnetwork()
 
     # ------------------------------------------------------------------
@@ -273,6 +278,8 @@ class Network3D(AbstractNetwork):
         if rounded:
             self._junction_channels(vertical_of, walls_at_junction, walls2d, rows, row_at,
                                     rounded, gdf, reg.junction_ids)
+            self._end_rings(rows, row_at, rounded, gdf, walls_of_cell, walls_at_junction,
+                            walls2d, cells3d)
         rim_at: Dict[Tuple[int, float], int] = {}  # (2D wall index, z) -> junction id
         for wi, zs in enumerate(wall_breaks):
             w = walls2d[wi]
@@ -424,14 +431,7 @@ class Network3D(AbstractNetwork):
         sections are constant, so the channel is a prism of the pocket.  The
         end zones belong to the horizontal channels at the cell ends (step 3b).
         """
-        poly_of = {}
-
-        def polygon(c2d):
-            if c2d not in poly_of:
-                p = gdf.loc[c2d, "geometry"]
-                poly_of[c2d] = p if p.geom_type == "Polygon" else max(p.geoms, key=lambda g: g.area)
-            return poly_of[c2d]
-
+        polygon = self._polygon_getter(gdf)
         pockets = {}   # (junction, (3D cell, r) ...) -> pocket; rows of one file share it
         for j, pieces in vertical_of.items():
             wis = walls_at_junction[j]
@@ -475,6 +475,136 @@ class Network3D(AbstractNetwork):
                     reaches=sorted(junction_ids[o] for o in others
                                    if pocket.distance(Point(o)) <= JUNCTION_KEY_TOL)))
         self.intercellular_report["channels"] = len(self.space_pieces)
+
+    @staticmethod
+    def _polygon_getter(gdf):
+        """``polygon(c2d)``: the 2D cell's polygon (its largest part), cached."""
+        cache = {}
+
+        def polygon(c2d):
+            if c2d not in cache:
+                p = gdf.loc[c2d, "geometry"]
+                cache[c2d] = p if p.geom_type == "Polygon" else max(p.geoms, key=lambda g: g.area)
+            return cache[c2d]
+        return polygon
+
+    def _end_rings(self, rows, row_at, rounded, gdf, walls_of_cell, walls_at_junction,
+                   walls2d, cells3d):
+        """Add to ``self.space_pieces`` the rings at the cell ends (option A:
+        one piece per cell end).
+
+        A ring is the space that touches the prism of a file, within ``r`` of
+        one of its cell ends (the height the channels leave out): what the two
+        rows lose there, and the pockets at the file's corners.  Rings of
+        neighbouring files whose heights overlap are one piece.  The volume is
+        the ring's area integrated over z (:func:`integrate_over_z`).
+        """
+        polygon = self._polygon_getter(gdf)
+
+        def around(c2d):
+            juncs = {walls2d[wi][e] for wi in walls_of_cell.get(c2d, [])
+                     for e in ("junc_start", "junc_end")}
+            return {c for j in juncs for wi in walls_at_junction[j] for c in walls2d[wi]["cells"]}
+
+        # every cell end with a rounded side: (2D cell, z of the end, z0, z1, rows)
+        ends = []
+        for c2d, ks in rows.items():
+            for below, above in zip(ks, ks[1:]):
+                zb = cells3d[above]["z0"]
+                rb = rounded[below].r if below in rounded and rounded[below].round_top else 0.0
+                ra = rounded[above].r if above in rounded and rounded[above].round_bottom else 0.0
+                if rb > 0 or ra > 0:
+                    ends.append((c2d, zb, zb - rb, zb + ra, (below, above)))
+        if not ends:
+            return
+        nbrs = {c2d: around(c2d) for c2d in {e[0] for e in ends}}
+
+        # rings of neighbouring files that overlap in height are one piece
+        parent = list(range(len(ends)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        by_cell: Dict[int, List[int]] = {}
+        for i, e in enumerate(ends):
+            by_cell.setdefault(e[0], []).append(i)
+        for i, (c2d, _, lo, hi, _) in enumerate(ends):
+            for n in nbrs[c2d] - {c2d}:
+                for j in by_cell.get(n, []):
+                    if ends[j][2] < hi and ends[j][3] > lo:
+                        parent[find(i)] = find(j)
+        groups: Dict[int, List[int]] = {}
+        for i in range(len(ends)):
+            groups.setdefault(find(i), []).append(i)
+
+        n_rings = 0
+        for members in groups.values():
+            mem = [ends[i] for i in members]
+            lo, hi = min(e[2] for e in mem), max(e[3] for e in mem)
+            band = sorted(set().union(*(nbrs[e[0]] for e in mem)))
+            tol = 1e-9 * np.sqrt(max(polygon(c).area for c in band))
+            breaks = {lo, hi} | {z for e in mem for z in (e[1], e[2], e[3])}
+            for c in band:                       # where the cells around change regime
+                for k in rows[c]:
+                    if k in rounded:
+                        breaks |= {z for z in rounded[k].zone_breaks() if lo < z < hi}
+            # each ending file, grown by a hair: a piece of space touches it
+            # when it overlaps it or meets it at a corner
+            touch = {e[0]: prep(polygon(e[0]).buffer(2 * tol)) for e in mem}
+            cache = {}
+
+            def pieces(c, k, z):
+                """The space inside 2D cell ``c`` (row ``k``) at ``z``: its polygon
+                minus its section grown by ``tol`` (which removes the float
+                slivers along flat walls); cached where it does not change."""
+                rc = rounded.get(k)
+                if rc is None:
+                    return []
+                varying = rc.rho(z) < rc.r
+                if not varying and (c, k) in cache:
+                    return cache[(c, k)]
+                gap = polygon(c).difference(rc.section(z).buffer(tol))
+                out = [g for g in getattr(gap, "geoms", [gap])
+                       if g.geom_type == "Polygon" and g.area > tol * tol]
+                if not varying:
+                    cache[(c, k)] = out
+                return out
+
+            def ring_at(z):
+                """The pieces of space that touch a file ending near ``z``."""
+                targets = [touch[e[0]] for e in mem if e[2] <= z <= e[3]]
+                if not targets:
+                    return []
+                return [g for c in band for g in pieces(c, row_at(c, z), z)
+                        if any(t.intersects(g) for t in targets)]
+
+            def area(z):
+                return float(sum(g.area for g in ring_at(z)))
+
+            volume = integrate_over_z(area, sorted(breaks))
+            if volume <= 0:
+                continue
+            # the cells whose surface lines the ring, read in each half of
+            # every end zone
+            lining = set()
+            for e in mem:
+                for z in (0.5 * (e[2] + e[1]), 0.5 * (e[1] + e[3])):
+                    ring = unary_union(ring_at(z))
+                    if ring.is_empty:
+                        continue
+                    for c in band:
+                        k = row_at(c, z)
+                        sc = rounded[k].section(z) if k in rounded else polygon(c)
+                        if ring.distance(sc) <= 2 * tol:
+                            lining.add(k)
+            n_rings += 1
+            self.space_pieces.append(dict(
+                kind="ring", z0=lo, z1=hi, volume=volume,
+                ends=[(e[0], e[1]) for e in mem], lining=sorted(lining)))
+        self.intercellular_report["rings"] = n_rings
+        self.intercellular_report["rings_merged"] = sum(len(m) > 1 for m in groups.values())
 
     # ------------------------------------------------------------------
     @property

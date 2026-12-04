@@ -440,3 +440,22 @@ def test_channels_run_along_cortex_junctions_only(segment3d):
         assert p["volume"] == pytest.approx(p["area"] * (p["z1"] - p["z0"]))
     # the channels hold part of what the cells lost (the rest: the cell ends, step 3b)
     assert 0 < sum(p["volume"] for p in channels) < lost
+
+
+def test_channels_and_rings_hold_what_the_cells_lost(segment3d):
+    """Step 3b: rings at the cell ends, lined by cortex cells only. Channels
+    plus rings hold the volume the rounded cells lost; a small excess is
+    left, the pockets two junctions both count where a wall vanished (step 3c)."""
+    net = Network3D(segment3d, rounding={"cortex": 0.05})
+    rings = [p for p in net.space_pieces if p["kind"] == "ring"]
+    assert rings and net.intercellular_report["rings"] == len(rings)
+    for p in rings:
+        assert p["volume"] > 0 and p["z0"] < p["z1"]
+        assert all(segment3d.cells[k]["type"] == "cortex" for k in p["lining"])
+        # the two rows of each ending file line their ring
+        assert len(p["lining"]) >= 2
+    off = net.n_walls + net.n_junctions
+    lost = sum(c["volume"] - net.graph.nodes[off + k]["volume"]
+               for k, c in enumerate(segment3d.cells) if c["type"] == "cortex")
+    space = sum(p["volume"] for p in net.space_pieces)
+    assert 1.0 <= space / lost < 1.02

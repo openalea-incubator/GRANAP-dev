@@ -6,7 +6,8 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 from openalea.granap.intercellular_3d import (
     MAX_RADIUS_FRACTION, RoundedCell, border_region, contact_area, contact_length, end_wall_area,
-    inscribed_radius, junction_pocket, rounding_radius)
+    inscribed_radius, integrate_over_z, junction_pocket, rounding_radius,
+    space_touching)
 
 
 def rounded_box_volume(a, b, h, r, n_ends=2):
@@ -175,3 +176,35 @@ def test_no_pocket_against_a_cell_that_is_not_rounded():
     secs = [RoundedCell(a, 0.0, 5.0, r, fixed=fa).middle(),
             RoundedCell(b, 0.0, 5.0, r, fixed=fb).middle(), other]
     assert junction_pocket((1, 1), [a, b, other], secs) is None
+
+
+def test_integrate_over_z_handles_a_square_root_at_the_ends():
+    # area of the unit disc, as the integral of its width 2 sqrt(1 - z^2)
+    f = lambda z: 2 * np.sqrt(max(1 - z * z, 0.0))
+    assert integrate_over_z(f, [-1.0, 0.0, 1.0]) == pytest.approx(np.pi, rel=1e-6)
+
+
+def test_ring_at_a_cell_end():
+    """3 x 3 square files; only the centre file has a cell end, at z = 2. The
+    space touching the centre cell within r of its end is what the two centre
+    rows lose there, plus, at each of its 4 corners, the corners of the 3
+    neighbours around it."""
+    r, zb = 0.1, 2.0
+    polys = [box(i, j, i + 1, j + 1) for i in range(3) for j in range(3)]
+    centre = polys[4]
+    around = [RoundedCell(p, 0.0, 4.0, r, round_bottom=False, round_top=False)
+              for k, p in enumerate(polys) if k != 4]
+    below = RoundedCell(centre, 0.0, zb, r, round_bottom=False)
+    above = RoundedCell(centre, zb, 4.0, r, round_top=False)
+
+    def area(z):
+        secs = [c.middle() for c in around[:4]] + [(below if z < zb else above).section(z)] \
+            + [c.middle() for c in around[4:]]
+        ring = space_touching([centre], polys, secs)
+        return 0.0 if ring is None else ring.area
+
+    ring = integrate_over_z(area, [zb - r, zb, zb + r])
+    lost_below = r * centre.area - (below.volume() - below.middle().area * (zb - r))
+    lost_above = r * centre.area - (above.volume() - above.middle().area * (4.0 - zb - r))
+    corners = 4 * 3 * CORNER * r * r * 2 * r
+    assert ring == pytest.approx(lost_below + lost_above + corners, rel=POCKET_REL)
